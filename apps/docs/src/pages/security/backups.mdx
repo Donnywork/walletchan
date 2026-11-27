@@ -32,6 +32,12 @@ accounts](/accounts/seed-phrase).
 Use Ledger's recovery-phrase process. WalletChan stores only public address/path
 metadata and cannot reveal or recover the Ledger key.
 
+## LocalVault
+
+For a LocalVault account in the `add-localvault` fork, back up `vault.json`
+and keep its password separately. Run `localvault verify-backup FILE` on the
+backup copy. After restoring the vault, add its public address to WalletChan.
+
 ## Safe
 
 Safe recovery depends on the configured owners and threshold. Removing the Safe

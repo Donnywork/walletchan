@@ -2,8 +2,7 @@
 
 ## Overview
 
-WalletChan is a multi-account Ethereum/EVM browser wallet that supports seven
-account models:
+The `add-localvault` fork supports eight Ethereum/EVM account models:
 
 1. **Private Key Accounts** - Standard wallets with local key storage for transaction signing
 2. **Seed Phrase Accounts** - BIP39/BIP44 groups whose derived keys sign locally
@@ -16,6 +15,7 @@ account models:
 6. **Trezor Accounts** - Hardware-backed accounts using the Chromium background Connect 10 adapter
 7. **Bankr API Accounts** - Optional remote-signing accounts that execute
    supported transactions through the Bankr API
+8. **LocalVault Accounts** - Public addresses for plain Sepolia ETH transfers signed in a separate Go vault. See [LocalVault Architecture](#localvault-architecture).
 
 This document describes the core architecture and transaction handling implementation.
 
@@ -36,8 +36,8 @@ the same `isDirectSigningAccount` guard. Pending-account resolution, shared
 signature confirmation types, and `signatures/externalTypedData.ts` use this
 classification. Thus declaring a future hardware EOA as a direct signer also
 includes its stored address in external V3/V4 verifier protection. The request's
-pinned signer remains protected independently. Safe and impersonator records
-are not direct signers; imported-Safe owner signatures remain available.
+pinned signer remains protected independently. Safe, impersonator and LocalVault
+records have `directSigner: false`. Imported-Safe owner signatures remain available.
 
 Trezor participates in this shared direct-signer policy and external EIP-712
 verifier protection. Its core force-inclusion capabilities remain disabled.
@@ -1223,7 +1223,7 @@ screen and dapp `eth_sendTransaction`:
    in `chrome.storage.session` under `localVaultRequest:{txId}` (no secret), and
    returns the `signTransaction` request envelope for the user to copy.
 2. `submitLocalVaultResponse` (trusted UI, via `runPendingRequestResolution`)
-   strictly parses the pasted response, requires its `id` to match, verifies
+   checks the pasted JSON fields and request `id`, then verifies
    canonical type-0x02 bytes whose unsigned part equals the stored request,
    a low-S signature recovering to the account address, and the hash
    (`localVault/envelope.ts`). It then re-checks RPC chain ID and pending

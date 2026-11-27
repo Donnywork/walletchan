@@ -32,6 +32,11 @@ It also supports private-key, seed-phrase, view-only, and Bankr API accounts,
 along with swaps, bridges, batching, custom networks, and decentralized website
 browsing.
 
+The `add-localvault` fork also supports plain Sepolia ETH transfers signed
+in the separate LocalVault CLI. Add the vault's public address, copy the
+request into LocalVault for review, then paste the signed response back to
+send. See the [fork's account guide](apps/docs/src/pages/accounts/account-types.mdx#localvault).
+
 ## One wallet for every EVM chain
 
 ### Use the right account for the job

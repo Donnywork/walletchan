@@ -1319,13 +1319,13 @@ All `eth_signTypedData_v3` and `eth_signTypedData_v4` requests are validated bef
 4. **Account execution-signature phishing**: `PackedUserOperation` and other
    account-domain typed data cannot be signed via generic dapp requests. The
    check is independent of local delegation settings: imported keys retain
-   onchain EIP-7702 authority. It covers PK, seed, Ledger, and Bankr EOAs and V3/V4,
+   onchain EIP-7702 authority. It covers direct-signer EOAs and V3/V4,
    without requiring particular primary types, calldata fields, or RPC probes.
 
 `signatures/externalTypedData.ts` loads the current account list only in the
 background and filters to direct signing accounts, matching MetaMask's EOA-only
-policy. Safe and view-only records do not add protected addresses; the pinned
-signer is always protected. An imported Safe can remain a verifier for external
+policy. Safe, view-only and LocalVault records do not add protected addresses.
+The pinned signer is always protected. An imported Safe can remain a verifier for external
 owner `SafeTx` signatures. There is no `SafeTx` primary-type exemption for EOAs.
 General signer classification comes from the exhaustive
 `accounts/accountTypePolicy.ts:ACCOUNT_TYPE_CAPABILITIES` table, shared by
@@ -1338,7 +1338,7 @@ authorization checks. Review Safe's separate capability matrix when extending
 account support. The compiler regression in `tests/accounts/accountTypePolicy.test.ts`
 protects missing-row detection and signer-type derivation.
 Injected and WalletConnect intake enforce the policy before pending
-storage; shared confirmation enforces it for all four signer types and old
+storage. Shared confirmation enforces it for direct signer types and old
 pending records, before credential access or device/API calls. Final release
 rechecks under the wallet-secret operation lock for account-import races.
 Deprecated `eth_sign` and unversioned `eth_signTypedData` are rejected at this

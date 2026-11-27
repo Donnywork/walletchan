@@ -8,8 +8,8 @@ only effect path. Envelope spec: LocalVault `docs/ENVELOPE.md`.
 - `policy.ts` is pure: what M1 can send (plain ETH transfers on Sepolia, no
   calldata, replacement or special metadata). The renderer uses it to block
   Confirm early; the background enforces it on both calls.
-- `envelope.ts` is pure: builds the v1 `signTransaction` request, strictly
-  parses a pasted response, and verifies a signed transaction (canonical
+- `envelope.ts` builds the v1 `signTransaction` request, checks the pasted
+  JSON fields after `JSON.parse`, and verifies a signed transaction (canonical
   type-0x02 bytes, unsigned part equal to the request, low-S, recovered
   sender, hash). Same rules as LocalVault's `signer.VerifyResponse`.
 - `accountHandlers.ts` owns master-gated `addLocalVaultAccount` (public

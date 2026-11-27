@@ -17,7 +17,7 @@ smaller explicitly flagged built-in subset.
 
 ## Critical: Test ALL Wallet Types
 
-**IMPORTANT**: WalletChan supports FIVE signing wallet types:
+WalletChan has five direct signer types (`directSigner: true`):
 
 1. **Private Key accounts** (`type: "privateKey"`) - Local signing with imported private keys
 2. **Seed Phrase accounts** (`type: "seedPhrase"`) - Local signing with HD wallet derivation
@@ -33,13 +33,17 @@ Existing **Safe multisig accounts** (`type: "safe"`) are contract accounts, not
 another direct signer type. Safe proposals are approved or executed through a
 linked eligible owner account and the owner path must be tested independently.
 
+The fork's **LocalVault** account (`type: "localVault"`, `directSigner: false`)
+has one signing flow. Test plain Sepolia ETH transfers through its copy-paste
+route and rejection on shared signing paths. See `apps/extension/tests/localVault/`.
+
 **When implementing ANY feature that touches transactions, signatures, or authentication:**
 
 - **Test with ALL FIVE signing wallet types** before considering it done.
   Ledger and Trezor require real-device QA in addition to automated no-device
   coverage.
 - Different wallet types use different code paths (e.g., `confirmTransactionAsync` vs `confirmTransactionAsyncPK`)
-- Agent password must work for signing transactions/messages for ALL types (not just Bankr API accounts)
+- Verify agent-password signing for each eligible direct signer type.
 - Private key reveal is blocked for agent password regardless of wallet type
 
 **Common mistake**: Fixing something only for Bankr API accounts and forgetting
@@ -55,7 +59,7 @@ that private key/seed phrase/Ledger/Trezor accounts have separate handlers.
   eligibility. Pending requests, WalletConnect, and external EIP-712 verifier
   protection share this policy; do not add independent signer-type lists there.
   Direct signing EOAs (including hardware and remotely signed EOAs) use
-  `directSigner: true`; imported Safes and view-only records use `false`.
+  `directSigner: true`. Imported Safes, LocalVault and view-only records use `false`.
 - A capability declaration does not implement signing or authorize a request.
   Review transport/device dispatch, persisted request types, auth/session and
   release checks, chain/method support, and `safe/accountTypePolicy.ts` separately.
