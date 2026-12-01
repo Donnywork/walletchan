@@ -171,12 +171,23 @@ test("inpage provider preserves request/result correlation and discovery", async
       "0x0000000000000000000000000000000000000002",
     );
 
+    const to = "0x0000000000000000000000000000000000000003";
+    const priorRequests = messages.length;
+    for (const invalid of [
+      { to, chainId: "0x1" }, { to, from: to }, { to, nonce: "0x1" },
+      { to, data: "0x", input: "0x1234" }, { to, type: "0x3" },
+      { to, accessList: [{ address: to, storageKeys: [] }] },
+    ]) {
+      await assert.rejects(provider.send("eth_sendTransaction", [invalid]));
+    }
+    assert.equal(messages.length, priorRequests);
     const txPromise = provider.send("eth_sendTransaction", [
-      { to: "0x0000000000000000000000000000000000000003" },
+      { to, input: "0x1234", type: "0x2", chainId: "0x2105", accessList: [] },
     ]);
     const txRequest = messages.at(-1);
     assert.equal(txRequest.type, "i_sendTransaction");
     assert.equal(txRequest.msg.chainId, 8453);
+    assert.equal(txRequest.msg.data, "0x1234");
     deliver({
       type: "sendTransactionResult",
       msg: { id: "different-request", success: true, txHash: "0xwrong" },

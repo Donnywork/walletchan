@@ -17,6 +17,10 @@ const DECIMAL_QUANTITY_PATTERN = /^(?:0|[1-9][0-9]*)$/;
 const POSITIVE_DECIMAL_PATTERN = /^[1-9][0-9]*$/;
 const HEX_INTEGER_PATTERN = /^0x[0-9a-fA-F]+$/;
 const MAX_UINT256 = (1n << 256n) - 1n;
+const TRANSACTION_FIELDS = new Set([
+  "from", "to", "data", "value", "chainId", "gas", "gasPrice",
+  "maxFeePerGas", "maxPriorityFeePerGas",
+]);
 
 function validateQuantity(
   value: unknown,
@@ -76,6 +80,11 @@ export function validateTransactionPayload(
   }
 
   const candidate = transaction as Record<string, unknown>;
+  for (const key of Object.keys(candidate)) {
+    if (!TRANSACTION_FIELDS.has(key)) {
+      return failProviderValidation(`Unsupported transaction field '${key}'`);
+    }
+  }
   if (candidate.chainId !== undefined && candidate.chainId !== null) {
     const rawChainId = candidate.chainId;
     if (typeof rawChainId === "number") {

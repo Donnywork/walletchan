@@ -6,6 +6,13 @@
 import type { PendingTxRequest } from "../requests/pendingTxStorage";
 
 export const LOCAL_VAULT_CHAIN_ID = 11155111;
+export const LOCAL_VAULT_MIN_GAS = 21_000;
+
+export function validLocalVaultGasLimit(value: unknown): boolean {
+  if (typeof value !== "string" || !/^\d{1,20}$/.test(value)) return false;
+  const gas = BigInt(value);
+  return gas >= BigInt(LOCAL_VAULT_MIN_GAS) && gas <= 0xffffffffffffffffn;
+}
 
 /** Returns why this pending transaction can't go through LocalVault, or null. */
 export function localVaultUnsupportedReason(
@@ -43,6 +50,9 @@ export function localVaultUnsupportedReason(
   }
   if (tx.data && tx.data !== "0x") {
     return "LocalVault accounts can only send plain ETH transfers, not contract calls or token transfers.";
+  }
+  if (tx.gasPrice != null) {
+    return "LocalVault requires EIP-1559 fees. Legacy gas price requests are unsupported.";
   }
   return null;
 }

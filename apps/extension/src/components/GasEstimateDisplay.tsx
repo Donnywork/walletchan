@@ -32,6 +32,7 @@ import { CustomGasEditor } from "@/components/GasEstimate/CustomGasEditor";
 import { GasFeePopover } from "@/components/GasEstimate/GasFeePopover";
 import { getInsufficientBalanceMessage } from "@/components/GasEstimate/model/balanceWarnings";
 import type { NativeFeePaymentSummary } from "@/components/feePaymentUi";
+import { LOCAL_VAULT_MIN_GAS, validLocalVaultGasLimit } from "@/chrome/localVault/policy";
 
 interface GasEstimateDisplayProps {
   txRequest: PendingTxRequest;
@@ -395,18 +396,17 @@ function GasEstimateDisplay({
   }, [editPriorityFee, estimate]);
 
   // Validation
-  const isGasLimitValid = (() => {
-    const val = Number(editGasLimit);
-    return !isNaN(val) && val > 0 && Number.isInteger(val);
-  })();
+  function validGasLimit(input: string): boolean {
+    if (accountType === "localVault") return validLocalVaultGasLimit(input);
+    const gas = Number(input);
+    return gas > 0 && Number.isInteger(gas);
+  }
+  const isGasLimitValid = validGasLimit(editGasLimit);
   const isMaxFeeValid = (() => {
     const val = Number(editMaxFee);
     return !isNaN(val) && val > 0;
   })();
-  const isPriorityFeeValid = (() => {
-    const val = Number(editPriorityFee);
-    return !isNaN(val) && val >= 0;
-  })();
+  const isPriorityFeeValid = Number(editPriorityFee) >= 0;
   const allFieldsValid = isGasLimitValid && isMaxFeeValid && isPriorityFeeValid;
 
   // Critical guard: Max Fee must cover baseFee + Priority, otherwise the tx
@@ -426,18 +426,12 @@ function GasEstimateDisplay({
     }
   })();
 
-  const isDraftGasLimitValid = (() => {
-    const val = Number(draftGasLimit);
-    return !isNaN(val) && val > 0 && Number.isInteger(val);
-  })();
+  const isDraftGasLimitValid = validGasLimit(draftGasLimit);
   const isDraftMaxFeeValid = (() => {
     const val = Number(draftMaxFee);
     return !isNaN(val) && val > 0;
   })();
-  const isDraftPriorityFeeValid = (() => {
-    const val = Number(draftPriorityFee);
-    return !isNaN(val) && val >= 0;
-  })();
+  const isDraftPriorityFeeValid = Number(draftPriorityFee) >= 0;
   const allDraftFieldsValid =
     isDraftGasLimitValid &&
     isDraftMaxFeeValid &&
@@ -654,6 +648,7 @@ function GasEstimateDisplay({
       fiatCost={editorUsdDisplay}
       nativeCost={formatEth(editorCostWei, sym)}
       gasLimitValid={editorGasLimitValid}
+      minimumGasLimit={accountType === "localVault" ? LOCAL_VAULT_MIN_GAS : undefined}
       priorityFeeValid={editorPriorityFeeValid}
       maxFeeValid={editorMaxFeeValid}
       allFieldsValid={editorAllFieldsValid}

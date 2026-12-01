@@ -170,7 +170,7 @@ test("valid approval requests pass surface preflight for every wallet path", () 
     ],
   ] as const;
 
-  for (const accountType of ["bankr", "privateKey", "seedPhrase", "ledger"]) {
+  for (const accountType of ["bankr", "privateKey", "seedPhrase", "ledger", "trezor", "localVault"]) {
     assert.equal(
       providerRequestPassesSurfacePreflight(
         "i_dappAccounts",
@@ -186,7 +186,7 @@ test("valid approval requests pass surface preflight for every wallet path", () 
       `${accountType}:connect`,
     );
     for (const [type, message] of requests) {
-      const expected = accountType !== "ledger" || type !== "i_walletSendCalls";
+      const expected = type !== "i_walletSendCalls" || ["bankr", "privateKey", "seedPhrase"].includes(accountType);
       assert.equal(
         providerRequestPassesSurfacePreflight(type, message, {
           address,

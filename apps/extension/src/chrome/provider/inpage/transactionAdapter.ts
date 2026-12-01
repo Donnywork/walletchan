@@ -1,3 +1,5 @@
+import { normalizeDappTransaction } from "../dappTransaction";
+import { makeProviderError } from "../errors";
 import { pendingTxCallbacks } from "./pendingRequests";
 import type { ProviderRequestContext } from "./requestContext";
 
@@ -5,15 +7,15 @@ export function requestTransaction(
   context: ProviderRequestContext,
   params: any[],
 ): Promise<string> {
-  const transaction = params[0] as {
-    to?: string;
-    data?: string;
-    value?: string;
-    gas?: string;
-    gasPrice?: string;
-    maxFeePerGas?: string;
-    maxPriorityFeePerGas?: string;
-  };
+  const parsed = normalizeDappTransaction(params[0]);
+  if (!parsed.valid) return Promise.reject(makeProviderError(parsed.error, -32602));
+  const transaction = parsed.tx;
+  if (transaction.from !== undefined && transaction.from?.toLowerCase() !== context.address.toLowerCase()) {
+    return Promise.reject(makeProviderError("Transaction 'from' does not match the connected account", 4100));
+  }
+  if (transaction.chainId !== undefined && transaction.chainId !== context.chainId) {
+    return Promise.reject(makeProviderError("Transaction chainId does not match the active chain", 4901));
+  }
   const id = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     pendingTxCallbacks.set(id, { resolve, reject });

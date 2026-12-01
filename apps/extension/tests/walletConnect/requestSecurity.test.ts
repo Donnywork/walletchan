@@ -47,6 +47,9 @@ function route(
 
 test("WalletConnect request ingress shares provider resource limits", () => {
   const address = "0x0000000000000000000000000000000000000001";
+  assert.equal(validateWalletConnectRequestPayload("eth_sendTransaction", [
+    { to: address, input: "0x1234", data: "0x" },
+  ]).valid, false);
   assert.deepEqual(
     validateWalletConnectRequestPayload("eth_sendTransaction", [
       { from: address, data: `0x${"0".repeat(MAX_HEX_DATA_CHARS - 2)}` },

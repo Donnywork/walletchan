@@ -50,6 +50,7 @@ test("provider policy modules remain independently audit-sized", async () => {
     "provider/errors.ts": 30,
     "provider/signatureValidation.ts": 90,
     "provider/transactionValidation.ts": 180,
+    "provider/dappTransaction.ts": 90,
     "provider/batchValidation.ts": 110,
     "provider/metadataValidation.ts": 160,
     "provider/messageValidation.ts": 250,
@@ -110,7 +111,8 @@ test("provider dependency direction is explicit", async () => {
   }
 
   const walletConnect = await source("walletConnect/requestValidation.ts");
-  assert.match(walletConnect, /provider\/transactionValidation/);
+  assert.match(walletConnect, /provider\/dappTransaction/);
+  assert.match(await source("provider/dappTransaction.ts"), /from "\.\/transactionValidation"/);
   assert.match(walletConnect, /provider\/signatureValidation/);
   assert.match(walletConnect, /provider\/batchValidation/);
   assert.doesNotMatch(walletConnect, /messageValidation/);

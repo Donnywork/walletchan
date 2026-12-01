@@ -1,6 +1,7 @@
 import type { NetworksInfo } from "@/types";
 import { waitForStorageResult } from "../../storageResultWaiter";
 import { validateProviderChainBoundary } from "../chainBoundary";
+import { normalizeDappTransaction } from "../dappTransaction";
 import {
   bridgeState,
   getAttestedProviderChainId,
@@ -21,19 +22,13 @@ async function chainPin(
 }
 
 async function handleSendTransaction(msg: any): Promise<void> {
-  const {
-    id,
-    from,
-    to,
-    data,
-    value,
-    chainId,
-    gas,
-    gasPrice,
-    maxFeePerGas,
-    maxPriorityFeePerGas,
-  } = msg;
-  const boundary = await chainPin(chainId);
+  const { id, ...original } = msg;
+  const parsed = normalizeDappTransaction(original);
+  if (!parsed.valid) {
+    post("sendTransactionResult", { id, success: false, error: parsed.error, code: -32602 });
+    return;
+  }
+  const boundary = await chainPin(parsed.tx.chainId);
   if (!boundary.valid) {
     post("sendTransactionResult", {
       id,
@@ -72,17 +67,7 @@ async function handleSendTransaction(msg: any): Promise<void> {
   chrome.runtime.sendMessage({
     type: "sendTransaction",
     txId,
-    tx: {
-      from,
-      to,
-      data,
-      value,
-      chainId: boundary.chainId,
-      ...(gas ? { gas } : {}),
-      ...(gasPrice ? { gasPrice } : {}),
-      ...(maxFeePerGas ? { maxFeePerGas } : {}),
-      ...(maxPriorityFeePerGas ? { maxPriorityFeePerGas } : {}),
-    },
+    tx: { ...parsed.tx, chainId: boundary.chainId },
     providerChainId: boundary.chainId,
     origin: window.location.origin,
     favicon: pageFaviconUrl(),

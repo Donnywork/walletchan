@@ -1,4 +1,5 @@
 import { validateExternalProviderMessage } from "../messageValidation";
+import { normalizeDappTransaction } from "../dappTransaction";
 import { isEvmAddress } from "../primitives";
 import { batchPassesSurfacePreflight } from "./requestSurfaceBatchPreflight";
 import { permissionPassesSurfacePreflight } from "./requestSurfacePermissionPreflight";
@@ -87,23 +88,14 @@ function runtimeValidationEnvelope(
   }
 
   if (type === "i_sendTransaction") {
-    const { id, from, to, data, value, gas, gasPrice, maxFeePerGas, maxPriorityFeePerGas } =
-      message;
+    const { id, ...original } = message;
+    const parsed = normalizeDappTransaction(original);
+    if (!parsed.valid) return null;
     return {
       type: "sendTransaction",
       txId: id,
       providerChainId: chainId,
-      tx: {
-        from,
-        to,
-        data,
-        value,
-        chainId: message.chainId,
-        ...(gas ? { gas } : {}),
-        ...(gasPrice ? { gasPrice } : {}),
-        ...(maxFeePerGas ? { maxFeePerGas } : {}),
-        ...(maxPriorityFeePerGas ? { maxPriorityFeePerGas } : {}),
-      },
+      tx: parsed.tx,
     };
   }
 

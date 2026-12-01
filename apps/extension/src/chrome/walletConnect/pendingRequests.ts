@@ -20,7 +20,6 @@ import { withWalletConnectPendingRoute } from "./storage";
 import {
   getSessionMetadata,
   isAddress,
-  parseWalletChainId,
   requestSignerAddress,
   resolveSessionSigningAccount,
 } from "./sessionPolicy";
@@ -29,6 +28,7 @@ import type { WalletKitLike } from "./protocol";
 import { createReviewedSafeProposal } from "../safe/proposalLifecycle";
 import { requireSafeFeature } from "../safe/featurePolicy";
 import { validateExternalSignatureTypedData } from "../signatures/externalTypedData";
+import { normalizeDappTransaction } from "../provider/dappTransaction";
 
 export async function createPendingTransactionRequest(
   kit: WalletKitLike,
@@ -37,7 +37,9 @@ export async function createPendingTransactionRequest(
   chainId: number,
   remoteClaimId: string,
 ): Promise<void> {
-  const rawTx = requestParams[0] || {};
+  const parsed = normalizeDappTransaction(requestParams[0]);
+  if (!parsed.valid) throw new Error(parsed.error);
+  const rawTx = parsed.tx;
   const account = await resolveSessionAccount(
     kit.getActiveSessions()?.[args.topic],
     chainId,
@@ -49,8 +51,7 @@ export async function createPendingTransactionRequest(
   ) {
     throw new Error("Transaction 'from' does not match session account");
   }
-  const rawChainId = parseWalletChainId(rawTx.chainId);
-  if (rawChainId && rawChainId !== chainId) {
+  if (rawTx.chainId !== undefined && rawTx.chainId !== chainId) {
     throw new Error("Transaction chainId does not match session chain");
   }
 

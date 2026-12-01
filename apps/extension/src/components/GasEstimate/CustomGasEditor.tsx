@@ -110,6 +110,7 @@ interface CustomGasEditorProps {
   fiatCost: string | null;
   nativeCost: string;
   gasLimitValid: boolean;
+  minimumGasLimit?: number;
   priorityFeeValid: boolean;
   maxFeeValid: boolean;
   allFieldsValid: boolean;
@@ -135,6 +136,7 @@ export function CustomGasEditor({
   fiatCost,
   nativeCost,
   gasLimitValid,
+  minimumGasLimit,
   priorityFeeValid,
   maxFeeValid,
   allFieldsValid,
@@ -231,7 +233,9 @@ export function CustomGasEditor({
       )}
       {!allFieldsValid && (
         <Text fontSize="2xs" color="status.error.emphasis" fontWeight="700">
-          Invalid gas parameters
+          {!gasLimitValid && minimumGasLimit
+            ? `Enter a whole gas limit of at least ${minimumGasLimit.toLocaleString()}.`
+            : "Invalid gas parameters"}
         </Text>
       )}
 

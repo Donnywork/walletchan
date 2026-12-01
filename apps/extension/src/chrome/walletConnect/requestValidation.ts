@@ -3,7 +3,7 @@ import {
   serializedJsonLength,
 } from "../provider/limits";
 import { validateSignatureRequestPayload } from "../provider/signatureValidation";
-import { validateTransactionPayload } from "../provider/transactionValidation";
+import { normalizeDappTransaction } from "../provider/dappTransaction";
 import { validateWalletSendCallsPayload } from "../provider/batchValidation";
 import type { ProviderValidationResult } from "../provider/validation";
 
@@ -42,7 +42,7 @@ export function validateWalletConnectRequestPayload(
 
   if (method === "eth_sendTransaction") {
     const transaction = params[0];
-    const transactionResult = validateTransactionPayload(transaction);
+    const transactionResult = normalizeDappTransaction(transaction);
     if (!transactionResult.valid) return transactionResult;
   }
 

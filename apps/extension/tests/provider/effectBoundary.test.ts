@@ -11,6 +11,7 @@ const PROVIDER_MODULES = [
   "errors.ts",
   "signatureValidation.ts",
   "transactionValidation.ts",
+  "dappTransaction.ts",
   "batchValidation.ts",
   "metadataValidation.ts",
   "messageValidation.ts",
