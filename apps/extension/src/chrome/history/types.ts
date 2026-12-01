@@ -121,10 +121,7 @@ export interface GasData {
   l1GasPrice?: string;
 }
 
-/**
- * Released `txHistory` record shape. All enrichment fields remain optional so
- * entries written by earlier extension versions continue to decode as-is.
- */
+/** Released `txHistory` shape. Optional enrichment keeps earlier entries readable. */
 export interface CompletedTransaction {
   id: string;
   status: TxStatus;
@@ -148,6 +145,8 @@ export interface CompletedTransaction {
   erc20FeePayment?: { token: string; amountWei?: string };
   /** Signed bytes crossed the RPC boundary without an authoritative reply. */
   broadcastUncertain?: boolean;
+  /** LocalVault has journaled the transfer and still owes the caller a result. */
+  localVaultResultPending?: true;
   error?: string;
   jobId?: string;
   accountType?: "bankr" | "privateKey" | "seedPhrase" | "ledger" | "trezor" | "impersonator" | "localVault";

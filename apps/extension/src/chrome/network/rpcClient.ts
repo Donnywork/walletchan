@@ -181,6 +181,7 @@ function rpcFetchInputUrl(input: string | URL | Request): URL {
 function createBoundedViemFetch(
   endpoint: URL,
   timeout: number | undefined,
+  beforeDispatch?: () => void,
 ): NonNullable<HttpTransportConfig["fetchFn"]> {
   const timeoutMs = rpcTimeoutMs(timeout);
   return async (input, init = {}) => {
@@ -200,6 +201,7 @@ function createBoundedViemFetch(
 
     activeRpcRequests += 1;
     try {
+      beforeDispatch?.();
       const { response, text } = await fetchTextBounded(
         requestedUrl,
         {
@@ -226,11 +228,13 @@ function createBoundedViemFetch(
 export function secureHttpTransport(
   rpcUrl: string,
   config: HttpTransportConfig = {},
+  /** Synchronous authority check after local admission, immediately before fetch. */
+  beforeDispatch?: () => void,
 ): ReturnType<typeof http> {
   const endpoint = parseRpcEndpoint(rpcUrl);
   return http(rpcUrl, {
     ...config,
-    fetchFn: createBoundedViemFetch(endpoint, config.timeout),
+    fetchFn: createBoundedViemFetch(endpoint, config.timeout, beforeDispatch),
     fetchOptions: {
       ...config.fetchOptions,
       ...SECURE_RPC_FETCH_OPTIONS,

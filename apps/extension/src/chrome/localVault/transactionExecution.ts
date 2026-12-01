@@ -4,27 +4,22 @@
  * 1. prepare: build the exact unsigned EIP-1559 transaction (nonce, gas,
  *    fees), keep it in session storage, and return the request envelope.
  * 2. submit: verify the pasted response against that stored request,
- *    re-check chain and nonce, then broadcast through the shared raw path.
+ *    re-check authority, chain and nonce, then journal and send the bytes.
  *
  * Signing can take minutes, longer than an MV3 worker may live, so the
  * prepared request is stored instead of held in memory. It contains no
  * secret. The private key never enters WalletChan.
  */
 import {
-  createPublicClient,
-  createWalletClient,
   getAddress,
-  http,
   serializeTransaction,
   type Hex,
   type TransactionSerializableEIP1559,
 } from "viem";
-import { RPC_URLS, VIEM_CHAINS } from "@/constants/chainRegistry";
-import { getStoredResolvedChainById } from "@/lib/chains";
 import { getAccountById } from "../accountStorage";
 import { attachClearSignedMetaToHistory } from "../clearSignedMetaSnapshot";
 import { startReceiptPolling } from "../forceInclusion/receiptPoller";
-import { broadcastSerializedTransaction } from "../localSigner";
+import { WALLET_SECRET_OPERATION_LOCK_KEY, withStorageLock } from "../storageLock";
 import { enforcePendingRequestAuthorizationAtConfirmation } from "../requests/pendingRequestLifecycle";
 import {
   beginPendingRequestEffectLease,
@@ -40,10 +35,9 @@ import {
   removeSessionItems,
   setSessionItems,
 } from "../session/storage";
-import { handleTransactionFailure } from "../transactions/failure";
 import type { GasOverrides } from "../transactions/localExecution";
-import { processingTxIds, writeResultToStorage } from "../transactions/runtime";
-import { addTxToHistory, updateTxInHistory } from "../txHistoryStorage";
+import { processingTxIds } from "../transactions/runtime";
+import { addTxToHistory, getTxById, getTxHistoryPage, updateTxInHistory, type TxHistoryCursor } from "../txHistoryStorage";
 import type { LocalVaultAccount } from "../types";
 import {
   buildSignTransactionRequest,
@@ -51,7 +45,10 @@ import {
   parseLocalVaultResponse,
   verifyLocalVaultSignedTransaction,
 } from "./envelope";
-import { localVaultUnsupportedReason } from "./policy";
+import { localVaultUnsupportedReason, validLocalVaultGasLimit } from "./policy";
+import { captureLocalVaultAuthority, captureLocalVaultSession } from "./authority";
+import { localVaultRpc } from "./broadcast";
+import { publishLocalVaultResult, recordLocalVaultFailure } from "./resultJournal";
 
 type PrepareResult =
   | { success: true; envelope: string }
@@ -64,6 +61,7 @@ interface StoredLocalVaultRequest {
   version: 1;
   id: string;
   txId: string;
+  sessionBinding: string;
   accountId: string;
   from: string;
   chainId: number;
@@ -89,6 +87,9 @@ async function loadLocalVaultPending(
 > {
   const pending = await getPendingTxRequestById(txId);
   if (!pending) return { ok: false, error: "Transaction request not found" };
+  if (pending.walletConnect || pending.origin.startsWith("walletconnect:")) {
+    return { ok: false, error: "WalletConnect is unavailable for LocalVault accounts" };
+  }
   if (pending.accountType !== "localVault" || !pending.accountId) {
     return { ok: false, error: "Transaction is not pinned to a LocalVault account" };
   }
@@ -106,12 +107,15 @@ async function loadLocalVaultPending(
   return { ok: true, pending, account };
 }
 
-async function resolveRpc(chainId: number) {
-  const resolved = await getStoredResolvedChainById(chainId);
-  const rpcUrl = resolved?.rpcUrl || RPC_URLS[chainId];
-  const chain = VIEM_CHAINS[chainId];
-  if (!rpcUrl || !chain) throw new Error(`No RPC configured for chain ${chainId}`);
-  return { chain, rpcUrl };
+async function assertNonceAvailable(chainId: number, from: string, nonce: number) {
+  let cursor: TxHistoryCursor | null = null;
+  do {
+    const page = await getTxHistoryPage({ ownerAddress: from, chainId, cursor, limit: 100 });
+    if (page.items.some(row => row.txHash && row.status !== "dropped" && row.tx.nonce === nonce)) {
+      throw new Error("Another transaction already uses this nonce. Wait for the RPC nonce to advance, then confirm again.");
+    }
+    cursor = page.nextCursor;
+  } while (cursor);
 }
 
 export async function handlePrepareLocalVaultTransaction(
@@ -121,6 +125,10 @@ export async function handlePrepareLocalVaultTransaction(
   try {
     // The review screen's fee picker always supplies the reviewed gas values.
     if (!gasOverrides) return { success: false, error: "Gas fees are not ready yet" };
+    if (!validLocalVaultGasLimit(gasOverrides.gasLimit)) {
+      return { success: false, error: "LocalVault requires a gas limit of at least 21000" };
+    }
+    const session = await captureLocalVaultSession();
     const loaded = await loadLocalVaultPending(txId);
     if (!loaded.ok) return { success: false, error: loaded.error };
     const { pending, account } = loaded;
@@ -130,10 +138,10 @@ export async function handlePrepareLocalVaultTransaction(
     );
     if (!authorization.authorized) return { success: false, error: authorization.error };
 
-    const { chain, rpcUrl } = await resolveRpc(pending.tx.chainId);
+    const authority = await captureLocalVaultAuthority(pending, account, session.assertCurrent);
+    const { client } = await localVaultRpc(pending.tx.chainId);
     const from = getAddress(account.address);
-    const publicClient = createPublicClient({ chain, transport: http(rpcUrl, { timeout: 30_000 }) });
-    const nonce = await publicClient.getTransactionCount({ address: from, blockTag: "pending" });
+    const nonce = await client.getTransactionCount({ address: from, blockTag: "pending" });
     const unsigned: TransactionSerializableEIP1559 = {
       type: "eip1559",
       chainId: pending.tx.chainId,
@@ -153,6 +161,7 @@ export async function handlePrepareLocalVaultTransaction(
       version: 1,
       id,
       txId,
+      sessionBinding: session.binding,
       accountId: account.id,
       from,
       chainId: pending.tx.chainId,
@@ -160,7 +169,11 @@ export async function handlePrepareLocalVaultTransaction(
       unsignedTx,
       gasOverrides,
     };
-    await setSessionItems({ [requestKey(txId)]: stored });
+    await withStorageLock(WALLET_SECRET_OPERATION_LOCK_KEY, async () => {
+      await assertNonceAvailable(stored.chainId, from, nonce);
+      await authority.revalidate();
+      await setSessionItems({ [requestKey(txId)]: stored });
+    });
     return {
       success: true,
       envelope: buildSignTransactionRequest({ id, chainId: stored.chainId, from, unsignedTx }),
@@ -176,6 +189,7 @@ export async function handlePrepareLocalVaultTransaction(
 export async function handleSubmitLocalVaultResponse(
   txId: string,
   responseText: unknown,
+  pollReceipt = startReceiptPolling,
 ): Promise<SubmitResult> {
   if (processingTxIds.has(txId)) {
     return { success: false, error: "Transaction already being processed" };
@@ -183,15 +197,14 @@ export async function handleSubmitLocalVaultResponse(
   processingTxIds.add(txId);
   let effectGuard: ReturnType<typeof guardPendingRequestEffectLease> | null = null;
   let requestCommitted = false;
-  let publishedTxHash: string | null = null;
-  let pendingForFailure: PendingTxRequest | null = null;
   try {
+    const session = await captureLocalVaultSession();
     const loaded = await loadLocalVaultPending(txId);
     if (!loaded.ok) return { success: false, error: loaded.error };
     const { pending, account } = loaded;
-    pendingForFailure = pending;
+    const authority = await captureLocalVaultAuthority(pending, account, session.assertCurrent);
     const stored = await readStoredRequest(txId);
-    if (!stored || stored.accountId !== account.id ||
+    if (!stored || stored.sessionBinding !== session.binding || stored.accountId !== account.id ||
         stored.from.toLowerCase() !== account.address.toLowerCase() ||
         stored.chainId !== pending.tx.chainId) {
       return { success: false, error: "Request expired. Click Edit, then Confirm to create a new one." };
@@ -214,12 +227,17 @@ export async function handleSubmitLocalVaultResponse(
       hash: response.hash,
     });
 
-    // 2. Re-check chain and nonce right before broadcasting.
-    const { chain, rpcUrl } = await resolveRpc(stored.chainId);
-    const publicClient = createPublicClient({ chain, transport: http(rpcUrl, { timeout: 30_000 }) });
+    // One signed submit per sender/chain at a time, including its RPC reads.
+    const effectLease = beginPendingRequestEffectLease("internalOperation", `localVault:${stored.chainId}:${stored.from.toLowerCase()}`);
+    if (!effectLease) return { success: false, error: "Another submission or wallet reset is in progress" };
+    effectGuard = guardPendingRequestEffectLease(effectLease);
+    const rpc = await localVaultRpc(stored.chainId, () => {
+      authority.assertCurrent();
+      effectGuard!.beginEffect();
+    });
     const [rpcChainId, currentNonce] = await Promise.all([
-      publicClient.getChainId(),
-      publicClient.getTransactionCount({ address: getAddress(stored.from), blockTag: "pending" }),
+      rpc.client.getChainId(),
+      rpc.client.getTransactionCount({ address: getAddress(stored.from), blockTag: "pending" }),
     ]);
     if (rpcChainId !== stored.chainId) {
       return { success: false, error: "The selected RPC is not on Sepolia" };
@@ -237,65 +255,55 @@ export async function handleSubmitLocalVaultResponse(
     );
     if (!authorization.authorized) return { success: false, error: authorization.error };
 
-    // 3. Cross the terminal boundary, then broadcast the exact signed bytes.
-    const effectLease = beginPendingRequestEffectLease("transaction", txId);
-    if (!effectLease) return { success: false, error: "Wallet reset is in progress" };
-    effectGuard = guardPendingRequestEffectLease(effectLease);
-    await removePendingTxRequest(txId);
-    requestCommitted = true;
-    await removeSessionItems(requestKey(txId)).catch(() => undefined);
-    const gas = stored.gasOverrides;
-    await addTxToHistory({
-      id: txId,
-      status: "processing",
-      tx: {
-        ...pending.tx,
-        nonce: stored.nonce,
-        gas: gas.gasLimit,
-        gasPrice: undefined,
-        maxFeePerGas: gas.maxFeePerGas,
-        maxPriorityFeePerGas: gas.maxPriorityFeePerGas,
-      },
-      origin: pending.origin,
-      favicon: pending.favicon,
-      chainName: pending.chainName,
-      chainId: pending.tx.chainId,
-      createdAt: pending.timestamp,
-      accountType: "localVault",
-      accountId: pending.accountId,
+    // Claim the durable nonce and check identity in the same order as wallet
+    // lock and account removal. A lagging pending RPC count cannot release it.
+    await withStorageLock(WALLET_SECRET_OPERATION_LOCK_KEY, async () => {
+      await assertNonceAvailable(stored.chainId, stored.from, stored.nonce);
+      const latest = await readStoredRequest(txId);
+      if (latest?.id !== stored.id) throw new Error("LocalVault request expired or changed");
+      if (await getTxById(txId)) throw new Error("Transaction already recorded");
+      await authority.revalidate();
+      const gas = stored.gasOverrides;
+      // The journal is also the durable nonce reservation. A worker killed
+      // immediately after the POST leaves a receipt-pollable record.
+      const intent = {
+        id: txId, status: "pending", txHash: response.hash,
+        broadcastUncertain: true, localVaultResultPending: true,
+        tx: {
+          ...pending.tx, nonce: stored.nonce, gas: gas.gasLimit,
+          gasPrice: undefined, maxFeePerGas: gas.maxFeePerGas,
+          maxPriorityFeePerGas: gas.maxPriorityFeePerGas,
+        },
+        origin: pending.origin, favicon: pending.favicon, chainName: pending.chainName,
+        chainId: stored.chainId, createdAt: pending.timestamp,
+        accountType: "localVault", accountId: account.id,
+      } as const;
+      await addTxToHistory(intent);
+      requestCommitted = true;
+      await removePendingTxRequest(txId);
+      await removeSessionItems(requestKey(txId));
+      await authority.revalidate();
+      const outcome = await rpc.broadcast(response.signedTx, response.hash);
+      if (outcome === "accepted") {
+        await updateTxInHistory(txId, { broadcastUncertain: false }).catch(() => {
+          // Receipt recovery can still observe the verified hash.
+        });
+      }
+      effectGuard!.settleEffect(); // The durable hash owns further recovery.
     });
-    void attachClearSignedMetaToHistory(
-      txId,
-      { ...pending.tx, to: pending.tx.to ?? undefined },
-      pending.tx.chainId,
-    );
-    const walletClient = createWalletClient({ chain, transport: http(rpcUrl, { timeout: 30_000 }) });
-    effectGuard.beginEffect();
-    const result = await broadcastSerializedTransaction(walletClient as never, response.signedTx, {
-      chainId: stored.chainId,
-      supportsSyncSend: false,
+    const result = { success: true, txHash: response.hash } as const;
+    requestCommitted = false; // Dispatched. Only the journal/receipt path owns the outcome now.
+    await publishLocalVaultResult(txId, result).catch(() => {
+      console.warn("[localVault] Result delivery will resume on worker restart");
     });
-    effectGuard.settleEffect();
-    publishedTxHash = result.txHash;
-    await updateTxInHistory(txId, {
-      status: "pending",
-      txHash: result.txHash,
-      broadcastUncertain: result.broadcastUncertain === true,
-    });
-    startReceiptPolling(txId, result.txHash, stored.chainId);
-    await writeResultToStorage(`txResult:${txId}`, { success: true, txHash: result.txHash });
-    return { success: true, txHash: result.txHash };
+    pollReceipt(txId, response.hash, stored.chainId);
+    attachClearSignedMetaToHistory(txId, { ...pending.tx, to: pending.tx.to ?? undefined }, stored.chainId);
+    return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : "LocalVault transaction failed";
     effectGuard?.settleEffect();
-    if (publishedTxHash) {
-      // Broadcast already happened; only bookkeeping failed.
-      console.error("[localVault-transaction] Post-broadcast history update failed", error);
-      await writeResultToStorage(`txResult:${txId}`, { success: true, txHash: publishedTxHash });
-      return { success: true, txHash: publishedTxHash };
-    }
-    if (requestCommitted && pendingForFailure) {
-      await handleTransactionFailure(txId, pendingForFailure, message);
+    if (requestCommitted) {
+      await recordLocalVaultFailure(txId, message);
     }
     return { success: false, error: message };
   } finally {

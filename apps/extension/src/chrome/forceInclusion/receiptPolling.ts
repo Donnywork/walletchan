@@ -1,5 +1,6 @@
 import { FLASHBLOCKS_CHAIN_IDS } from "../../constants/networks";
-import { getPendingConfirmationTxs, getTxById } from "../txHistoryStorage";
+import { getTxHistory, getTxById } from "../txHistoryStorage";
+import { recoverLocalVaultResult } from "../localVault/resultJournal";
 import { getReceiptPollingWindowMs } from "./broadcastPolicy";
 import {
   checkAndFinalizeReceipt,
@@ -63,9 +64,19 @@ export async function checkPendingTxReceipt(
 }
 
 export async function resumePendingPollers(): Promise<void> {
-  const pending = await getPendingConfirmationTxs();
-  for (const tx of pending) {
-    if (tx.txHash) startReceiptPolling(tx.id, tx.txHash, tx.chainId);
+  for (const saved of await getTxHistory()) {
+    let tx = saved;
+    if (saved.accountType === "localVault" && saved.localVaultResultPending) {
+      try {
+        if (!(await recoverLocalVaultResult(saved.id))) continue;
+        const recovered = await getTxById(saved.id);
+        if (!recovered) continue;
+        tx = recovered;
+      } catch {
+        console.warn("[localVault] Could not recover pending result delivery");
+      }
+    }
+    if (tx.status === "pending" && tx.txHash) startReceiptPolling(tx.id, tx.txHash, tx.chainId);
   }
 }
 

@@ -33,11 +33,11 @@ test("router owns exactly the three LocalVault messages", async () => {
   assert.equal((await route({ type: "confirmTransactionAsyncPK" })).handled, false);
 });
 
-test("add and prepare go straight to their handlers", async () => {
+test("add dispatches directly and prepare claims the review before replacing its envelope", async () => {
   assert.deepEqual(await route({ type: "addLocalVaultAccount", address: "0x1" }), {
     calls: ["add"], response: { success: true, account: { id: "lv" } }, handled: true,
   });
-  assert.deepEqual((await route({ type: "prepareLocalVaultTransaction", txId: "t1" })).calls, ["prepare:t1"]);
+  assert.deepEqual((await route({ type: "prepareLocalVaultTransaction", txId: "t1" })).calls, ["claim", "prepare:t1"]);
 });
 
 test("submit claims the pending request before resolving it", async () => {

@@ -37,7 +37,13 @@ export function createBackgroundLocalVaultMessageRouter(
         return HANDLED_ASYNC;
       case "prepareLocalVaultTransaction":
         void dependencies
-          .handlePrepareLocalVaultTransaction(txId, message.gasOverrides)
+          .runPendingRequestResolution({
+            family: "transaction",
+            requestId: txId,
+            action: "edit",
+            resolve: () => dependencies.handlePrepareLocalVaultTransaction(txId, message.gasOverrides),
+            conflictResult: dependencies.pendingResolutionConflict,
+          })
           .then(sendResponse)
           .catch(fail("Failed to prepare LocalVault request"));
         return HANDLED_ASYNC;

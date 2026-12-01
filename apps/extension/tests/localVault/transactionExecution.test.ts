@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { IDBFactory, IDBKeyRange, IDBObjectStore } from "fake-indexeddb";
+import fixture from "./go-transfer.json";
 import { keccak256, parseTransaction, serializeTransaction, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import type { PendingTxRequest } from "../../src/chrome/requests/pendingTxStorage";
@@ -41,39 +43,60 @@ const local: Record<string, unknown> = {};
 const session: Record<string, unknown> = {};
 const sync: Record<string, unknown> = {};
 const rpcCalls: string[] = [];
+let chainId: string;
+let onBroadcast: (raw: string) => Promise<{ result?: string; error?: { code: number; message: string } }>;
+let onPromptRemoved: (() => void) | undefined;
+const polls: unknown[][] = [];
+const poll = (...args: [string, string, number]) => { polls.push(args); };
 
 function reset(overrides: Partial<PendingTxRequest> = {}) {
   for (const area of [local, session, sync]) for (const k of Object.keys(area)) delete area[k];
   rpcCalls.length = 0;
+  polls.length = 0;
+  onPromptRemoved = undefined;
+  chainId = "0xaa36a7";
+  onBroadcast = async raw => ({ result: keccak256(raw as Hex) });
+  setCachedPasswordType("master");
+  setCurrentSessionId("unlocked");
   local.accounts = [{ id: "lv-account", type: "localVault", address: from.toLowerCase(), createdAt: 1 }];
   local.pendingTxRequests = [{ ...pending, ...overrides }];
 }
 
 // Install before importing: the session-storage shim detects the native API at load.
+Object.assign(globalThis, { indexedDB: new IDBFactory(), IDBKeyRange });
 Object.defineProperty(globalThis, "chrome", {
   configurable: true,
   value: {
     storage: { local: storageArea(local), session: storageArea(session), sync: storageArea(sync), onChanged: { addListener() {} } },
     runtime: { async sendMessage() {}, lastError: undefined },
+    tabs: { async get() { return { url: "https://dapp.example/" }; } },
+    action: { async setBadgeText() { onPromptRemoved?.(); }, async setBadgeBackgroundColor() {} },
   },
 });
 const originalFetch = globalThis.fetch;
-globalThis.fetch = (async (_url: unknown, init?: { body?: string }) => {
-  const body = JSON.parse(init?.body ?? "{}");
-  const reply = (request: { id: number; method: string }) => {
-    rpcCalls.push(request.method);
-    const result = request.method === "eth_getTransactionCount" ? "0x3"
-      : request.method === "eth_chainId" ? "0xaa36a7" : null;
-    return { jsonrpc: "2.0", id: request.id, result };
-  };
-  const payload = Array.isArray(body) ? body.map(reply) : reply(body);
-  return new Response(JSON.stringify(payload), { headers: { "content-type": "application/json" } });
-}) as typeof fetch;
+globalThis.fetch = async (_url, init) => {
+  assert.equal(init?.redirect, "error");
+  assert.equal(init?.credentials, "omit");
+  const req = JSON.parse(String(init.body));
+  rpcCalls.push(req.method);
+  const payload = req.method === "eth_sendRawTransaction" ? await onBroadcast(req.params[0])
+    : { result: req.method === "eth_chainId" ? chainId : req.method === "eth_getTransactionCount" ? "0x3" : null };
+  return Response.json({ jsonrpc: "2.0", id: req.id, ...payload });
+};
 test.after(() => { globalThis.fetch = originalFetch; });
 
 const { handlePrepareLocalVaultTransaction, handleSubmitLocalVaultResponse } = await import(
   "../../src/chrome/localVault/transactionExecution"
 );
+const { setCachedPasswordType, setCurrentSessionId } = await import("../../src/chrome/sessionCache");
+const { setAuthSessionHardExpiry } = await import("../../src/chrome/session/inMemoryExpiry");
+const { beginDappOriginRevocation, finishDappOriginRevocation } = await import("../../src/chrome/requests/pendingRequestLifecycle");
+const { addTxToHistory, getTxById, getPendingConfirmationTxs, clearTxHistory, clearTxHistoryForAddresses } = await import("../../src/chrome/txHistoryStorage");
+const { clearHistoryDatabase } = await import("../../src/chrome/history/database");
+const { resumePendingPollers } = await import("../../src/chrome/forceInclusion/receiptPolling");
+const { recoverLocalVaultResult } = await import("../../src/chrome/localVault/resultJournal");
+const { localVaultRpc } = await import("../../src/chrome/localVault/broadcast");
+test.beforeEach(async () => { await clearHistoryDatabase(); });
 
 const storedKey = `localVaultRequest:${pending.id}`;
 
@@ -100,6 +123,7 @@ test("prepare builds the exact unsigned request from the pending nonce and revie
 test("prepare refuses without reviewed gas, outside M1 policy, or for another account type", async () => {
   reset();
   assert.deepEqual(await handlePrepareLocalVaultTransaction(pending.id), { success: false, error: "Gas fees are not ready yet" });
+  assert.match((await handlePrepareLocalVaultTransaction(pending.id, { ...gasOverrides, gasLimit: "20999" }) as { error: string }).error, /at least 21000/);
   reset({ tx: { ...pending.tx, chainId: 1 } });
   assert.match((await handlePrepareLocalVaultTransaction(pending.id, gasOverrides) as { error: string }).error, /Sepolia/);
   reset({ tx: { ...pending.tx, data: "0xa9059cbb" } });
@@ -168,4 +192,243 @@ test("submit refuses when the account nonce moved and drops the stale request", 
   assert.match((result as { error: string }).error, /nonce changed/);
   assert.equal(session[storedKey], undefined, "stale request is dropped");
   assertNothingBroadcast();
+});
+
+test("Go-signed response completes prepare, broadcast, receipt handoff and provider result", async t => {
+  const { from } = fixture.request.params;
+  reset({ accountAddress: from, tx: { ...pending.tx, from } });
+  local.accounts = [{ id: pending.accountId, type: "localVault", address: from }];
+  t.mock.method(crypto, "getRandomValues", (bytes: Uint8Array) => bytes.fill(0));
+  const prepared = await handlePrepareLocalVaultTransaction(pending.id, gasOverrides);
+  assert.ok(prepared.success);
+  assert.deepEqual(JSON.parse(prepared.envelope), fixture.request);
+  let sent: string | undefined;
+  let beforeSend: Awaited<ReturnType<typeof getTxById>> = null;
+  onBroadcast = async raw => {
+    sent = raw;
+    beforeSend = await getTxById(pending.id);
+    return { result: fixture.response.result.hash };
+  };
+  const result = await handleSubmitLocalVaultResponse(pending.id, JSON.stringify(fixture.response), poll);
+  const hash = fixture.response.result.hash;
+  assert.equal(sent, fixture.response.result.signedTx);
+  assert.deepEqual(result, { success: true, txHash: hash });
+  assert.deepEqual(local.pendingTxRequests, []);
+  assert.equal(session[storedKey], undefined);
+  assert.deepEqual((local[`txResult:${pending.id}`] as {result: unknown}).result, result);
+  assert.deepEqual(polls, [[pending.id, hash, pending.tx.chainId]]);
+  assert.ok(beforeSend);
+  assert.equal((beforeSend as {txHash?: string}).txHash, hash);
+  assert.equal((beforeSend as {broadcastUncertain?: boolean}).broadcastUncertain, true);
+  const [row] = await getPendingConfirmationTxs();
+  assert.equal(row.tx.nonce, 3);
+  assert.equal(row.tx.maxFeePerGas, gasOverrides.maxFeePerGas);
+  assert.equal(row.accountId, pending.accountId);
+  assert.equal(row.broadcastUncertain, false);
+  assert.equal(row.localVaultResultPending, undefined);
+});
+
+test("an agent session cannot prepare or submit, and the wrong RPC chain cannot broadcast", async () => {
+  const { id, unsignedTx } = await preparedRequest();
+  const response = await responseFor(id, unsignedTx);
+  setCachedPasswordType("agent");
+  assert.match((await handlePrepareLocalVaultTransaction(pending.id, gasOverrides) as {error:string}).error, /master/);
+  assert.match((await handleSubmitLocalVaultResponse(pending.id, response) as {error:string}).error, /master/);
+  setCachedPasswordType("master");
+  chainId = "0x1";
+  assert.match((await handleSubmitLocalVaultResponse(pending.id, response) as {error:string}).error, /not on Sepolia/);
+  assertNothingBroadcast();
+});
+
+test("an older prepared envelope and an envelope from another master session require fresh review", async () => {
+  const { id, unsignedTx } = await preparedRequest();
+  const response = await responseFor(id, unsignedTx);
+  setCurrentSessionId("new-master-session");
+  assert.match((await handleSubmitLocalVaultResponse(pending.id, response) as {error:string}).error, /Request expired/);
+  delete (session[storedKey] as {sessionBinding?: string}).sessionBinding;
+  assert.match((await handleSubmitLocalVaultResponse(pending.id, response) as {error:string}).error, /Request expired/);
+  assertNothingBroadcast();
+});
+
+test("an authority refusal at the secure transport's final dispatch gate never sends bytes", async () => {
+  reset();
+  const rpc = await localVaultRpc(pending.tx.chainId, () => { throw new Error("Wallet session changed"); });
+  await assert.rejects(rpc.broadcast(fixture.response.result.signedTx as Hex, fixture.response.result.hash as Hex), /Wallet session changed/);
+  assertNothingBroadcast();
+});
+
+for (const transition of ["expiry", "account removal", "origin revocation", "session replacement"] as const) {
+  test(`final gate sees ${transition} during pending-request cleanup`, async () => {
+    const origin = "https://dapp.example";
+    reset({ trustedInternal: undefined, tabId: 10, origin, senderOrigin: origin });
+    local.dappPermissions = { [origin]: { origin } };
+    const prepared = await handlePrepareLocalVaultTransaction(pending.id, gasOverrides);
+    assert.ok(prepared.success);
+    const { id, params } = JSON.parse(prepared.envelope);
+    onPromptRemoved = () => {
+      if (transition === "expiry") setAuthSessionHardExpiry(Date.now() - 1);
+      if (transition === "account removal") local.accounts = [];
+      if (transition === "session replacement") setCurrentSessionId("another-session");
+      if (transition === "origin revocation") {
+        beginDappOriginRevocation(origin);
+        finishDappOriginRevocation(origin);
+      }
+    };
+    const result = await handleSubmitLocalVaultResponse(pending.id, await responseFor(id, params.tx), poll);
+    assert.equal(result.success, false);
+    assert.deepEqual((local[`txResult:${pending.id}`] as {result: unknown}).result, result);
+    assert.equal(rpcCalls.includes("eth_sendRawTransaction"), false);
+    assert.equal((await getTxById(pending.id))?.status, "failed");
+    assert.deepEqual(await getPendingConfirmationTxs(), []);
+  });
+}
+
+test("two request IDs with one pending nonce produce one POST even with a lagging RPC", async () => {
+  const { id, unsignedTx } = await preparedRequest();
+  const second = { ...pending, id: "another-request", tx: { ...pending.tx, value: "0x1" } };
+  local.pendingTxRequests = [pending, second];
+  const prepared = await handlePrepareLocalVaultTransaction(second.id, gasOverrides);
+  assert.ok(prepared.success);
+  const other = JSON.parse(prepared.envelope);
+  const responses = await Promise.all([responseFor(id, unsignedTx), responseFor(other.id, other.params.tx)]);
+  const release = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  onBroadcast = async raw => {
+    entered.resolve();
+    await release.promise;
+    return { result: keccak256(raw as Hex) };
+  };
+  const first = handleSubmitLocalVaultResponse(pending.id, responses[0], poll);
+  await entered.promise;
+  await clearTxHistory();
+  const competing = await handleSubmitLocalVaultResponse(second.id, responses[1], poll);
+  release.resolve();
+  assert.equal((await first).success, true);
+  assert.ok(!competing.success);
+  assert.match(competing.error, /submission.*in progress/);
+  const blocked = await handleSubmitLocalVaultResponse(second.id, responses[1], poll);
+  assert.ok(!blocked.success);
+  assert.match(blocked.error, /already uses this nonce/);
+  assert.equal(rpcCalls.filter(m => m === "eth_sendRawTransaction").length, 1);
+  assert.deepEqual(local.pendingTxRequests, [second]);
+});
+
+for (const scope of ["all accounts", "selected accounts"] as const) {
+  test(`clearing history for ${scope} preserves an uncertain LocalVault nonce`, async () => {
+    const { id, unsignedTx } = await preparedRequest();
+    const second = { ...pending, id: "prepared-before-clear", tx: { ...pending.tx, value: "0x1" } };
+    local.pendingTxRequests = [pending, second];
+    const prepared = await handlePrepareLocalVaultTransaction(second.id, gasOverrides);
+    assert.ok(prepared.success);
+    const envelope = JSON.parse(prepared.envelope);
+    const secondResponse = await responseFor(envelope.id, envelope.params.tx);
+
+    onBroadcast = async () => { throw new TypeError("connection closed"); };
+    const first = await handleSubmitLocalVaultResponse(pending.id, await responseFor(id, unsignedTx), poll);
+    assert.ok(first.success);
+    await addTxToHistory({
+      ...pending,
+      id: "settled-localvault",
+      tx: { ...pending.tx, nonce: 2 },
+      chainId: pending.tx.chainId,
+      createdAt: 0,
+      status: "success",
+      txHash: fixture.response.result.hash,
+    });
+    await addTxToHistory({
+      ...pending,
+      id: "undelivered-localvault",
+      chainId: pending.tx.chainId,
+      createdAt: 0,
+      status: "failed",
+      localVaultResultPending: true,
+    });
+
+    if (scope === "all accounts") await clearTxHistory();
+    else await clearTxHistoryForAddresses([from]);
+
+    const prepareAgain = await handlePrepareLocalVaultTransaction(second.id, gasOverrides);
+    assert.ok(!prepareAgain.success);
+    assert.match(prepareAgain.error, /already uses this nonce/);
+    const submitAgain = await handleSubmitLocalVaultResponse(second.id, secondResponse, poll);
+    assert.ok(!submitAgain.success);
+    assert.match(submitAgain.error, /already uses this nonce/);
+    assert.equal(rpcCalls.filter(method => method === "eth_sendRawTransaction").length, 1);
+    const row = await getTxById(pending.id);
+    assert.equal(row?.txHash, first.txHash);
+    assert.equal(row?.broadcastUncertain, true);
+    assert.equal(await getTxById("settled-localvault"), null);
+    assert.equal((await getTxById("undelivered-localvault"))?.localVaultResultPending, true);
+  });
+}
+
+for (const outcome of ["underpriced", "disconnect", "wrong hash", "already known", "upstream error"] as const) {
+  test(`raw RPC outcome: ${outcome}`, async () => {
+    const { id, unsignedTx } = await preparedRequest();
+    onBroadcast = async () => {
+      if (outcome === "disconnect") throw new TypeError("connection closed");
+      if (outcome === "wrong hash") return { result: `0x${"11".repeat(32)}` };
+      const message = outcome === "underpriced" ? "replacement transaction underpriced" : outcome;
+      return { error: { code: -32000, message } };
+    };
+    const text = await responseFor(id, unsignedTx);
+    const result = await handleSubmitLocalVaultResponse(pending.id, text, poll);
+    const row = await getTxById(pending.id);
+    assert.equal(rpcCalls.filter(m => m === "eth_sendRawTransaction").length, 1);
+    assert.equal(result.success, outcome !== "underpriced");
+    assert.equal(row?.status, outcome === "underpriced" ? "failed" : "pending");
+    assert.equal(row?.txHash, outcome === "underpriced" ? undefined : JSON.parse(text).result.hash);
+    assert.equal(row?.broadcastUncertain, ["disconnect", "wrong hash", "upstream error"].includes(outcome));
+    assert.deepEqual((local[`txResult:${pending.id}`] as {result:unknown}).result, result);
+  });
+}
+
+test("a failed journal insertion leaves the prompt retryable and sends nothing", async t => {
+  const { id, unsignedTx } = await preparedRequest();
+  t.mock.method(IDBObjectStore.prototype, "put", () => { throw new Error("storage unavailable"); });
+  const result = await handleSubmitLocalVaultResponse(pending.id, await responseFor(id, unsignedTx), poll);
+  assert.deepEqual(result, { success: false, error: "storage unavailable" });
+  assertNothingBroadcast();
+  assert.ok(session[storedKey]);
+});
+
+test("post-send storage loss leaves a pollable hash and replays the caller result after restart", async t => {
+  const { id, unsignedTx } = await preparedRequest();
+  const response = await responseFor(id, unsignedTx);
+  const orig = chrome.storage.local.set.bind(chrome.storage.local);
+  t.mock.method(chrome.storage.local, "set", async (fields: Record<string, unknown>) => {
+    if (`txResult:${pending.id}` in fields) throw new Error("storage unavailable");
+    return orig(fields);
+  });
+  onBroadcast = async raw => {
+    t.mock.method(IDBObjectStore.prototype, "put", () => { throw new Error("storage unavailable"); });
+    return { result: keccak256(raw as Hex) };
+  };
+  const result = await handleSubmitLocalVaultResponse(pending.id, response, poll);
+  assert.equal(result.success, true);
+  assert.equal(local[`txResult:${pending.id}`], undefined);
+  const [row] = await getPendingConfirmationTxs();
+  assert.equal(row.txHash, JSON.parse(response).result.hash);
+  assert.equal(row.broadcastUncertain, true);
+  assert.equal(row.localVaultResultPending, true);
+  t.mock.restoreAll();
+  await recoverLocalVaultResult(pending.id);
+  assert.deepEqual((local[`txResult:${pending.id}`] as {result:unknown}).result, result);
+  assert.equal((await getTxById(pending.id))?.localVaultResultPending, undefined);
+  assert.equal(rpcCalls.filter(m => m === "eth_sendRawTransaction").length, 1);
+});
+
+test("worker startup fails an interrupted journal with its review still pending", async () => {
+  await preparedRequest();
+  await addTxToHistory({ ...pending, accountType: "localVault", status: "pending", chainId: pending.tx.chainId,
+    createdAt: pending.timestamp, txHash: fixture.response.result.hash, localVaultResultPending: true, broadcastUncertain: true });
+  await resumePendingPollers();
+  const row = await getTxById(pending.id);
+  assert.equal(row?.status, "failed");
+  assert.equal(row?.txHash, undefined);
+  assert.equal(row?.localVaultResultPending, undefined);
+  assert.deepEqual(local.pendingTxRequests, []);
+  assert.equal(session[storedKey], undefined);
+  assert.deepEqual((local[`txResult:${pending.id}`] as {result:unknown}).result, { success: false, error: row?.error });
+  assert.equal(rpcCalls.includes("eth_sendRawTransaction"), false);
 });
