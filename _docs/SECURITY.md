@@ -214,6 +214,7 @@ The agent password model restricts what operations are available when the wallet
 | Add private key account          | Yes    | **BLOCKED** | `background/accountManagementRouter.ts` + the private-key vault boundary       |
 | Add impersonator account         | Yes    | **BLOCKED** | `background/accountManagementRouter.ts`                                        |
 | Add LocalVault account           | Yes    | **BLOCKED** | `background/localVaultRouter.ts` → `localVault/accountHandlers.ts` (public address only) |
+| Prepare or submit a LocalVault transfer | Yes | **BLOCKED** | `localVault/authority.ts` binds the operation to the live master session. Submit rechecks the account and dapp permission before sending the verified bytes. |
 | Create onboarding seed account   | Yes    | **BLOCKED** | `onboarding/seedAccount.ts` requires the live marker owner and zero accounts; seed persistence rechecks live master authorization and marks deferred backup |
 | Confirm seed backup              | Yes    | **BLOCKED** | `mnemonic/backup.ts` clears only group reminder metadata under master/operation/storage locks; no secret response |
 | Add seed phrase group            | Yes    | **BLOCKED** | `background/accountManagementRouter.ts` → `mnemonic/accountHandlers.ts`        |
@@ -340,7 +341,7 @@ material remains outside the account metadata domain.
 | ---------------- | --------------------------- | --------------------------------------------- |
 | `resetExtension` | After the exact Shield-risk acknowledgement gate, wipes wallet identity state, pending queues, WalletConnect routing, cross-dapp batches, tx history, wallet portfolio state, transient result keys, all Privacy Pools IndexedDB databases, and session auth state via the stable `walletResetStorage.ts` facade plus explicit database deletion | Agent password blocked |
 | `lockWallet`     | Clears all in-memory caches, revokes the durable restorable-session recovery half first, then independently clears the browser-session half. Either confirmed deletion is sufficient; if both fail the UI blocks on an explicit retry state instead of claiming success. Successful lock tells open UI surfaces to suppress their biometric auto-prompt in renderer memory. | None needed (user-initiated, non-destructive) |
-| `clearTxHistory` | Deletes transaction history | `wallet-ui` audience policy |
+| `clearTxHistory` / `clearTxHistoryForAddresses` | Delete eligible history and retain unresolved LocalVault submissions for nonce reservation and result delivery | `wallet-ui` audience policy |
 
 ### Extension-Only UI Reads and Actions
 
@@ -1659,7 +1660,7 @@ accessible resources.
 | `sessionStartedAt`         | No               | Session timestamp (milliseconds since epoch)                     |
 | `autoLockNever`            | No               | Outer consistency marker; authenticated passkey timing remains authoritative |
 | `passwordType`             | No               | `"master" \| "agent"` - which password was used to unlock. Restored to maintain agent password access control guards after service worker restart (v1.3.0+) |
-| `localVaultRequest:{txId}` | No               | Prepared unsigned LocalVault request (public transaction fields and request id). The submit handler accepts only a response that matches it and recovers to the pinned account address |
+| `localVaultRequest:{txId}` | No               | Prepared unsigned LocalVault request with public transaction fields, request ID and master session binding. Submit requires the current master session and a response matching the request and pinned account. |
 | `privacyPortfolioViewV1`   | No signing secret | Deployment-bound, strictly validated aggregate ready/pending/recoverable balances and at most 193 already-released USD chart points. It intentionally survives automatic auth expiry for read-only Private mode, but explicit lock/reset/recovery replacement and browser shutdown clear it. It contains no commitments, note linkage, depositor, proof, key, phrase, or signing authority. |
 
 ### chrome.storage.sync (synced, no secrets)

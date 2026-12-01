@@ -17,7 +17,7 @@ requirement for using WalletChan.
 | Private key | Locally inside WalletChan | Yes | The imported private key |
 | Seed phrase | Locally from the selected derived account | Yes | The seed phrase |
 | Ledger | On the connected hardware device | Yes | Ledger device and Ledger recovery phrase |
-| LocalVault (`add-localvault` fork) | In the separate LocalVault CLI | Plain Sepolia ETH transfers only | LocalVault backup and vault password |
+| LocalVault (`add-localvault` fork) | In the separate LocalVault CLI or terminal session | Plain Sepolia ETH transfers only | LocalVault backup and vault password |
 | View-only | Nowhere | No | No signing secret is stored |
 | Safe multisig | Through Safe proposal/owner approvals | Yes, after the Safe threshold is met | Safe owners and Safe configuration |
 | Bankr | Bankr API | Yes, on supported networks/actions | Bankr account access and WalletChan password |
@@ -49,11 +49,12 @@ do, but it must not reach a real signing/submission path. See
 
 ## LocalVault
 
-In the `add-localvault` development build, choose **Add account → LocalVault**
-and paste the public address printed by `localvault accounts`. WalletChan
-stores that address and account metadata. The key and vault password stay in
-LocalVault. Send and connected dapps can request plain Sepolia ETH transfers
-through this account. See [Send tokens](/wallet/send#review-and-submit).
+In the `add-localvault` development build, unlock WalletChan with your master
+credential and choose **Add account → LocalVault**. Paste the public address
+from `localvault accounts` or the unlocked terminal menu. WalletChan stores
+that address and account metadata. The key and vault password stay in LocalVault.
+Send and injected dapps can request plain Sepolia ETH transfers. See
+[how to review and submit a transfer](/wallet/send#review-and-submit).
 
 ## Safe multisig
 

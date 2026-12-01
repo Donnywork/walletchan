@@ -34,9 +34,15 @@ metadata and cannot reveal or recover the Ledger key.
 
 ## LocalVault
 
-For a LocalVault account in the `add-localvault` fork, back up `vault.json`
-and keep its password separately. Run `localvault verify-backup FILE` on the
-backup copy. After restoring the vault, add its public address to WalletChan.
+Choose `backup` in the unlocked LocalVault terminal. From the shell, lock or
+quit the session first and run `localvault backup`. The prompt shows the
+current directory and accepts either a relative or an absolute path. The
+encrypted `.lvbackup` file holds the keys, signing history and fee limits.
+Keep the vault password separately. To recover, choose `restore` in the
+LocalVault terminal and enter the backup path, a new vault directory, and the
+archive's password. The session switches to the restored vault. Choose
+`unlock`, then `accounts` to see its addresses. Add the public address to
+WalletChan if needed.
 
 ## Safe
 

@@ -10,6 +10,8 @@ content script, background router, WalletConnect, and ERC-5792 intake.
   validation reuse the pure `../../lib/calldataValidation.ts` known-selector
   policy, including legacy approval mutations, to reject dirty address padding.
   Single-request contract creation is exempt from ABI-call interpretation.
+- `dappTransaction.ts` maps `input` to calldata and rejects conflicting aliases
+  and unsupported fields before injected or WalletConnect requests are queued.
 - `signatureValidation.ts` validates supported methods, signer position, typed
   data shape, personal-message hex, and payload size.
 - `batchValidation.ts` validates every `wallet_sendCalls` call and shared caps.

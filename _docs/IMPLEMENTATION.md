@@ -1215,8 +1215,12 @@ prompts are reject-only.
 
 Its only effect path is the single-transaction confirmation screen, limited by
 `localVault/policy.ts` to plain ETH transfers on Sepolia (no calldata, no
-replacement, no 7702/7715/privacy/split metadata). It applies to both the Send
-screen and dapp `eth_sendTransaction`:
+replacement, no 7702/7715/privacy/split metadata). The supported entry points are
+Send and injected dapp `eth_sendTransaction`. WalletConnect is unavailable for
+LocalVault accounts. The injected adapter and WalletConnect share validation for
+their eligible accounts before constructing the pending transaction. It accepts
+`input` as a calldata alias and rejects conflicting fields, sender or chain
+mismatches, and unsupported transaction fields.
 
 1. `prepareLocalVaultTransaction` (trusted UI) builds the unsigned EIP-1559
    transaction with the pending nonce and the reviewed gas overrides, stores it
@@ -1226,10 +1230,11 @@ screen and dapp `eth_sendTransaction`:
    checks the pasted JSON fields and request `id`, then verifies
    canonical type-0x02 bytes whose unsigned part equals the stored request,
    a low-S signature recovering to the account address, and the hash
-   (`localVault/envelope.ts`). It then re-checks RPC chain ID and pending
-   nonce and re-runs pending-request authorization before removing the
-   pending row, writing history, and broadcasting the exact bytes through
-   `broadcastSerializedTransaction`.
+   (`localVault/envelope.ts`). Preparation and submission use the configured
+   bounded RPC transport. Submit checks the RPC chain ID and pending nonce,
+   reserves the nonce by saving the verified hash to Activity, and rechecks
+   the master session, account and dapp permission before sending the signed
+   bytes. The receipt worker can resume from that hash after an interruption.
 
 All three wallet-UI messages (`addLocalVaultAccount`, which is master-gated in
 `localVault/accountHandlers.ts`, plus the two above) are owned by
@@ -4119,7 +4124,7 @@ their functions without wrappers so existing callers retain export identity.
 | `getTxById(txId)`                  | Hydrate one row with its transfer records  |
 | `addTxToHistory(tx)`               | Add new entry with "processing" status    |
 | `updateTxInHistory(txId, updates)` | Update status, txHash, error, completedAt |
-| `clearTxHistory()`                 | Remove all history entries                |
+| `clearTxHistory()`                 | Clear history and keep unresolved LocalVault submissions |
 
 ### Storage Details
 
@@ -4209,6 +4214,8 @@ chrome.runtime.onMessage.addListener((message) => {
 Settings → Data and privacy has separate entries for clearing transaction and
 signature history. Both use the same account checklist. The confirmation dialog
 names the history type and account scope, with initial focus on Cancel.
+Full and per-account transaction history clearing retain pending LocalVault
+hashes and undelivered results for nonce reservation and worker recovery.
 
 
 ## ERC-5792 Bundle Status Storage
@@ -5995,6 +6002,8 @@ passkey sessions must not restore merely because `getCachedPassword()` is null:
 | `changePassword`                   | Rotate the master password after explicit current-password verification |
 | `addBankrAccount`                  | Add new Bankr account with API key       |
 | `addPrivateKeyAccount`             | Add new private key account              |
+| `addLocalVaultAccount`             | Add a public LocalVault address in a master session |
+| `prepareLocalVaultTransaction` / `submitLocalVaultResponse` | Bind a review to the live master session, then verify and submit its signed response |
 | `addSeedPhraseGroup`               | Generate/import seed phrase              |
 | `deriveSeedAccount`                | Derive new account from seed phrase      |
 | `revealPrivateKey`                 | Reveal private key (security-sensitive)  |
@@ -6730,7 +6739,7 @@ notification clicks. The focused callback implementations remain under
 | `getAutoLockTimeout`               | Get current auto-lock timeout (ms)                                                              |
 | `setAutoLockTimeout`               | Set auto-lock timeout (ms)                                                                      |
 | `getTxHistory`                     | Get completed transaction history                                                               |
-| `clearTxHistory`                   | Clear all transaction history                                                                   |
+| `clearTxHistory`                   | Clear transaction history and keep unresolved LocalVault submissions                            |
 | `fetchTokenInfo`                   | Resolve ERC-20 name/symbol/decimals through background RPC helpers                              |
 | `resolveTokenMetadata`             | Resolve token metadata and logo, including user custom tokens                                   |
 | `lookupCustomToken`                | Read-only lookup in `customTokens`                                                              |

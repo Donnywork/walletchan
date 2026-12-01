@@ -281,7 +281,7 @@ session, and a copied profile after browser close lacks the session half.
 | `encryptedSessionVaultKey` | `{ version: 1, data, iv, passkeyBinding }` (base64 fields) | AES-GCM ciphertext for exactly one 32-byte general vault capability after passkey unlock. `passkeyBinding` is an exact 32-byte SHA-256 fingerprint of stable validated passkey-record fields; it and `{ sessionId, master }` are authenticated as AAD. It never contains a password, PRF output, API key, private key, mnemonic key, or seed phrase. Only set for explicit Never with native session storage. | next |
 | `sessionCredentialKind`    | `"password" \| "passkey-vault"` | Exact discriminator for the one allowed credential envelope. Missing, unknown, ambiguous, or type-inconsistent records fail closed. | next |
 | `passwordType`             | `"master" \| "agent"`        | Which password was used to unlock. Restored to maintain agent password access control guards after service worker restart.           | v1.3.0     |
-| `localVaultRequest:{txId}` | `{ version: 1, id, txId, accountId, from, chainId, nonce, unsignedTx, gasOverrides }` | Public unsigned transaction and reviewed fees. Each prepare overwrites the entry with a fresh envelope ID. Submit removes it on a nonce mismatch or when consuming the pending request before broadcast. Rejecting the review can leave the entry until session cleanup. | fork |
+| `localVaultRequest:{txId}` | `{ version: 1, id, txId, sessionBinding, accountId, from, chainId, nonce, unsignedTx, gasOverrides }` | Public unsigned transaction and reviewed fees, bound to the preparing master session. Confirm creates a fresh envelope ID. An older entry without a session binding requires a fresh confirmation. Submit removes the entry on a nonce mismatch or when consuming the pending request. | LocalVault fork, M2 |
 | `tab:{tabId}`              | `TabContext` — `{ ensName, kind, value, path, search, hash, contractAddress?, resolvedAt }` | Per-tab ENS resolution context. Written by the SW after a successful `.eth` redirect, read by the banner content script via `chrome.runtime.sendMessage({ type: "get-tab-ctx" })` so it can render the original ENS identity on top of the gateway-served page. Cleaned up on `chrome.tabs.onRemoved`. | next       |
 
 ---
@@ -482,6 +482,11 @@ Modified keys:
 - `txHistory` may include `broadcastUncertain: true` for a locally signed raw
   transaction whose deterministic hash is known but whose RPC response was
   lost. Old rows omit the marker and retain their previous receipt/drop logic.
+- LocalVault records the verified hash and nonce in a pending history row before
+  sending. Its optional `localVaultResultPending` flag tells the worker to resume
+  provider result delivery after a restart. All-account and per-account history
+  clearing retain rows with a pending LocalVault hash or undelivered result.
+  Existing rows need no migration.
 - Non-critical metadata/image cache writes are best-effort and expired cache
   entries are actively pruned by `storage/cachePruner.ts` through the stable
   root facade.

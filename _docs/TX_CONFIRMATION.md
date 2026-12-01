@@ -30,7 +30,8 @@ For any tx-confirmation surface:
 `localVault` like a local account, so the tier picker and `onGasOverrides` run
 as usual. The overrides are applied when the unsigned request is prepared
 (`prepareLocalVaultTransaction`), not at sign time, and the fee controls lock
-once the request exists. LocalVault never reaches the batch, cross-dapp or
+once the request exists. The custom fee editor and prepare handler both require
+a gas limit of at least 21,000. LocalVault never reaches the batch, cross-dapp or
 swap/bridge surfaces.
 
 **Bankr / impersonator paths are exempt:** Bankr handles gas server-side; impersonator can't broadcast. The gas component handles these gracefully (picker auto-hides), but the parent should still set `isNonAtomic` correctly so the picker only fires its callbacks for PK / Seed.

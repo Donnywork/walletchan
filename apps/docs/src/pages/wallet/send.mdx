@@ -73,12 +73,15 @@ completion path depends on the account:
 
 - Private-key and seed accounts sign locally.
 - Ledger asks for hardware approval.
-- In the `add-localvault` fork, choose Sepolia and native ETH for a LocalVault
-  account. **Confirm** prepares the request and locks the fees. Copy it into
-  `localvault sign`, review the decoded transfer in the terminal, type the
-  approval code and enter the vault password. Paste the response and choose
-  **Send signed transaction**. WalletChan verifies the signature, chain and
-  pending nonce before broadcasting.
+- In the `add-localvault` fork, use a WalletChan master session and choose
+  Sepolia and native ETH for the LocalVault account. **Confirm** prepares the
+  request and locks the fees. In `localvault tui`, unlock once and choose
+  `sign` for each request. Paste the request, review the decoded transfer,
+  and type the displayed approval code. You can also use the single-command
+  `localvault sign` flow, which asks for the vault password for each approved
+  request. Paste the response into WalletChan and choose **Send signed
+  transaction**. WalletChan verifies the signature, chain and nonce before
+  broadcasting. Check Activity for the receipt.
 - View-only shows a no-signing warning. Unsigned submission exists only for an
   explicitly opted-in local/fork RPC.
 - Safe creates a proposal and moves funds only after approval and execution.

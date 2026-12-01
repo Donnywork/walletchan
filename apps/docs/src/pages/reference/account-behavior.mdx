@@ -33,15 +33,17 @@ still cannot sign.
 
 The `add-localvault` fork also has a LocalVault account. Its only supported
 transaction is a plain Sepolia ETH transfer from Send or injected dapp
-`eth_sendTransaction`, approved in the external CLI by copy and paste.
-Message-signing prompts are reject-only. Tokens, swaps, batches, Safe owner
-operations and replacements are unavailable. See [LocalVault accounts](/accounts/account-types#localvault).
+`eth_sendTransaction`, approved in LocalVault by copy and paste.
+Message-signing prompts are reject-only. Tokens, swaps, batches, WalletConnect,
+Safe owner operations and replacements are unavailable. See
+[LocalVault accounts](/accounts/account-types#localvault).
 
 ## Password authorization
 
 | Operation | Master/passwordless-master | Agent password |
 | --- | --- | --- |
 | Ordinary eligible transaction/signature | Yes | Yes |
+| Prepare or submit a LocalVault transfer | Yes | No |
 | Ledger signature | Starts request; device still approves | Starts request; device still approves |
 | Reveal key/phrase | Explicit master password | No |
 | Add/remove/derive accounts | Yes | No |

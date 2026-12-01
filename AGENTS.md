@@ -36,6 +36,7 @@ linked eligible owner account and the owner path must be tested independently.
 The fork's **LocalVault** account (`type: "localVault"`, `directSigner: false`)
 has one signing flow. Test plain Sepolia ETH transfers through its copy-paste
 route and rejection on shared signing paths. See `apps/extension/tests/localVault/`.
+The sibling LocalVault repo's `docs/ACCEPTANCE_M2.md` is the manual acceptance checklist.
 
 **When implementing ANY feature that touches transactions, signatures, or authentication:**
 
@@ -383,7 +384,10 @@ apps/extension/src/
 │   │   ├── transactionBroadcast.ts # Sign-once raw-RPC effect boundary
 │   │   └── client.ts       # Viem client and bounded RPC transport
 │   ├── ledger/              # Ledger public metadata, offscreen bridge, and guarded signing
-│   ├── localVault/          # LocalVault copy-paste envelope, M1 policy, prepare/submit handlers
+│   ├── localVault/          # Copy-paste envelopes, Sepolia transfer policy, prepare/submit handlers
+│   │   ├── authority.ts    # Master session, account and site authorization for LocalVault
+│   │   ├── broadcast.ts    # Bounded configured RPC and verified hash handling
+│   │   └── resultJournal.ts # Durable provider result delivery and worker recovery
 │   ├── ensBrowsing/        # Untrusted ENS/GNS browsing audit domain (see README.md)
 │   │   ├── recipientHistory.ts # Read-only Send ENS address-update history
 │   │   ├── handlers.ts     # Stable message-entry facade
@@ -417,6 +421,7 @@ apps/extension/src/
 │   ├── provider/            # Effect-free external provider validation domain
 │   │   ├── messageValidation.ts # Fail-closed external envelope dispatcher
 │   │   ├── transactionValidation.ts # Address/calldata/quantity schemas
+│   │   ├── dappTransaction.ts # Original transaction fields and calldata alias normalization
 │   │   ├── signatureValidation.ts # Method/signer/payload schemas
 │   │   ├── batchValidation.ts # Shared injected/WC wallet_sendCalls bounds
 │   │   ├── metadataValidation.ts # EIP-3085/EIP-747 URL/metadata policy
