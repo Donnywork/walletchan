@@ -7,9 +7,22 @@ import { decodeStealthState } from "../../src/chrome/stealth/repository";
 import { walletStateView, type StealthSession } from "../../src/chrome/stealth/session";
 import { Network } from "../../src/components/Stealth/Network";
 import { Scan } from "../../src/components/Stealth/Scan";
+import { completedScanMessage } from "../../src/components/Stealth/model";
 import { SEPOLIA_ETHERSCAN_URL } from "../../src/constants/externalUrls";
 import type { Wallet } from "../../src/components/Stealth/useStealthWallet";
 import { ThemeProvider } from "../../src/theme";
+
+test("scan feedback distinguishes an empty finalized range from a start still awaiting finality", () => {
+  const start = 12_254_200, head = 12_254_211, announcement = 12_254_216;
+  const scanned = completedScanMessage(head, start, false);
+  assert(scanned.includes(start.toLocaleString()) && scanned.includes(head.toLocaleString()));
+  assert.match(scanned, /No stealth announcements to copy/);
+  const waiting = completedScanMessage(head, announcement, false);
+  assert(waiting.includes(head.toLocaleString()) && waiting.includes(announcement.toLocaleString()));
+  assert.match(waiting, /next block to scan/);
+  assert.doesNotMatch(waiting, /Scanned finalized|No stealth announcements/);
+  assert.match(completedScanMessage(announcement, start, true), /LocalVault response applied/);
+});
 
 test("reopening scan restores the saved request and resumes a consumed batch from its cursor", () => {
   const state = decodeStealthState(undefined);
@@ -50,6 +63,8 @@ test("reopening scan restores the saved request and resumes a consumed batch fro
   assert(explorerLink);
   assert(explorerLink[0].includes(`href="${SEPOLIA_ETHERSCAN_URL}/blocks"`));
   assert(explorerLink[0].includes('target="_blank"'));
+  state.checkpoint = 12_254_211;
+  assert(render().includes(`Last scan reached finalized Sepolia block ${state.checkpoint.toLocaleString()}`));
   const config = renderToStaticMarkup(createElement(ThemeProvider, { fixedThemeId: "midnight",
     children: createElement(Network, {state: view("localVault"), wallet: {busy: false} as Wallet}) }));
   assert(config.includes("Sepolia RPC URL") && !config.includes("First scan block"));

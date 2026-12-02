@@ -3,12 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { InlineDisclosure } from "@/components/ui";
 import { EnvelopeExchange } from "./EnvelopeExchange";
 import { Explorer } from "./Explorer";
-import { parseBlock, type ScanResult } from "./model";
+import { completedScanMessage, DEPLOY_BLOCK, parseBlock, type ScanResult } from "./model";
 import type { Wallet, WalletState } from "./useStealthWallet";
 
 export function Scan({ wallet, state }: { wallet: Wallet; state: WalletState }) {
   const batch = state.pendingScan;
-  const [scannedThrough, setScannedThrough] = useState<number | null>(null);
+  const [scanNotice, setScanNotice] = useState("");
   const [start, setStart] = useState("");
   const [scanning, setScanning] = useState(false);
   const [pauseRequested, setPauseRequested] = useState(false);
@@ -22,23 +22,26 @@ export function Scan({ wallet, state }: { wallet: Wallet; state: WalletState }) 
   const runScan = (response?: string, rescan?: "all" | "block") =>
     void wallet.run(async () => {
       const generation = scanGeneration.current;
-      setScannedThrough(null);
+      setScanNotice("");
       const continuous = !!rescan || (!batch && state.hasMoreScanBlocks);
       setScanning(true);
       setPauseRequested(false);
       try {
+        const firstBlock = rescan === "block" ? parseBlock(start.trim())
+          : rescan === "all" ? DEPLOY_BLOCK
+          : state.scanProgress?.nextBlock ?? (state.checkpoint === null ? state.startBlock : state.checkpoint + 1);
         let result = rescan
           ? await wallet.call<ScanResult>(
               "rescan",
-              rescan === "all" ? {} : { startBlock: parseBlock(start.trim()) },
+              rescan === "all" ? {} : { startBlock: firstBlock },
             )
           : batch && response !== undefined
             ? await wallet.call<ScanResult>("finishScan", { id: batch.id, response })
             : await wallet.call<ScanResult>("scan");
-        if (rescan) setStart("");
         while (continuous && "more" in result && scanGeneration.current === generation)
           result = await wallet.call<ScanResult>("scan");
-        if ("done" in result) setScannedThrough(result.throughBlock);
+        if ("done" in result && generation === scanGeneration.current)
+          setScanNotice(completedScanMessage(result.throughBlock, firstBlock, response !== undefined));
       } finally {
         setScanning(false);
         setPauseRequested(false);
@@ -51,11 +54,11 @@ export function Scan({ wallet, state }: { wallet: Wallet; state: WalletState }) 
           ? "Check these announcements in LocalVault."
           : state.scanProgress
             ? `Next block ${state.scanProgress.nextBlock.toLocaleString()} of ${state.scanProgress.endBlock.toLocaleString()}. Continue to search the remaining history.`
-            : state.checkpoint !== null
-              ? "WalletChan will check for new payments since your last scan."
+            : scanNotice || (state.checkpoint !== null
+              ? `Last scan reached finalized Sepolia block ${state.checkpoint.toLocaleString()}. Scan now checks for newer announcements.`
               : state.startBlock !== null
-                ? "WalletChan will check for payments from your saved starting point."
-                : "WalletChan searches finalized Sepolia blocks from the earliest verified registration, or from the announcement contract’s deployment if registration history is incomplete."}
+                ? `WalletChan will check finalized Sepolia blocks starting at ${state.startBlock.toLocaleString()}.`
+                : "WalletChan searches finalized Sepolia blocks from the earliest verified registration, or from the announcement contract’s deployment if registration history is incomplete.")}
       </Text>
       {batch ? (
         <EnvelopeExchange
@@ -83,12 +86,6 @@ export function Scan({ wallet, state }: { wallet: Wallet; state: WalletState }) 
         <Button variant="brand" isDisabled={wallet.busy} onClick={() => runScan()}>
           {state.hasMoreScanBlocks ? "Continue scan" : "Scan now"}
         </Button>
-      )}
-      {!batch && !state.hasMoreScanBlocks && scannedThrough !== null && (
-        <Text fontSize="sm" role="status">
-          Scan complete. If you are expecting a recent payment, scan again after Sepolia finalizes
-          it.
-        </Text>
       )}
       {(!batch || wallet.error) && (
         <InlineDisclosure label="Search older payments">

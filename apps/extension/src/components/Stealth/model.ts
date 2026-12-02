@@ -27,6 +27,14 @@ export type VaultRequest = {
 };
 export type ScanResult =
   { done: true; throughBlock: number } | { more: true; throughBlock: number } | { id: string; envelope: string; throughBlock: number };
+export function completedScanMessage(finalizedBlock: number, firstBlock: number | null, appliedResponse: boolean) {
+  const end = finalizedBlock.toLocaleString();
+  if (appliedResponse) return `LocalVault response applied. Scan finished through finalized Sepolia block ${end}.`;
+  if (firstBlock !== null && firstBlock > finalizedBlock)
+    return `Your Sepolia endpoint has finalized through block ${end}. The next block to scan is ${firstBlock.toLocaleString()}. Choose Scan now after it finalizes.`;
+  const range = firstBlock === null ? `through block ${end}` : `from block ${firstBlock.toLocaleString()} through ${end}`;
+  return `Scanned finalized Sepolia blocks ${range}. No stealth announcements to copy in this range. For a later announcement, choose Scan now after its block finalizes.`;
+}
 export type Submission = { hash: string; status: string };
 
 export function assetLabel(asset: string) {
