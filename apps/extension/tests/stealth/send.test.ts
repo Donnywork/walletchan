@@ -550,4 +550,26 @@ test("plain ETH uses 21000 gas only after an empty-code check and successful bou
   const fallback = await reviseSend(client, draft, false);
   assert.equal(fallback.steps[0].gas, "248870");
   assert.deepEqual(simulated, [21_000n, 21_000n]);
+
+  // An existing expensive review goes straight to the offline request, with
+  // the displayed and encoded fees coming from the same saved quote.
+  rejectSimulation = false;
+  const state = { pendingSends: [fallback], networkId: "test-network" };
+  const session = {
+    account: { type: "localVault", id: fallback.accountId }, address: signer.address,
+    auth: { binding: "session", assertCurrent() {} }, client: () => client,
+    current: async () => structuredClone(state),
+    update: async (change: (s: typeof state) => void) => change(state),
+  } as unknown as StealthSession;
+  const request = await sendAction(session, { action: "confirmSend", id: fallback.id }) as
+    { maximumFees: string; offlineRequest: { envelope: string } };
+  const saved = state.pendingSends[0];
+  assert.deepEqual(saved.steps.map(step => step.gas), ["21000", "43318"]);
+  assert.equal(saved.maximumFees, request.maximumFees);
+  assert.equal(saved.maximumFees, (64_318n * BigInt(saved.maxFeePerGas)).toString());
+  assert.equal(saved.stealthAddress, fallback.stealthAddress);
+  assert.equal(saved.maxFeePerGas, fallback.maxFeePerGas);
+  assert.equal(parseTransaction(JSON.parse(request.offlineRequest.envelope).params.tx).gas, 21_000n);
+  assert.equal(saved.status, "review");
+  assert.deepEqual(f.payloads, []);
 });

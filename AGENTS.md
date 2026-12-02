@@ -637,6 +637,7 @@ apps/extension/src/
 │   ├── hooks/                 # App-owned renderer runtime boundaries
 │   ├── home/                  # App-owned home presentation
 │   └── screens/               # Small App-owned route screens
+├── lib/decoder/attachedData.ts # Local interpretation of data on private ETH transfers
 ├── components/                # Feature domains and compatibility facades (see README.md)
 │   ├── Activity/              # Transaction-history UI domain
 │   ├── BatchConfirmation/     # ERC-5792 review/decision UI domain

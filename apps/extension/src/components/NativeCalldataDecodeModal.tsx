@@ -14,8 +14,8 @@ interface NativeCalldataDecodeModalProps {
   isOpen: boolean;
   onClose: () => void;
   calldata: string;
-  from: string;
-  to: string;
+  from?: string;
+  to?: string;
   chainId: number;
 }
 
@@ -63,44 +63,48 @@ export function NativeCalldataDecodeModal({
         />
         <ScreenBody>
           <VStack spacing={4} align="stretch">
-            <Box>
-              <Text fontSize="sm" color="fg.secondary" lineHeight="1.5">
-                Review how WalletChan understands the contract interaction.
-                Raw calldata remains available in advanced details.
-              </Text>
-            </Box>
+            {to && from && (
+              <>
+                <Box>
+                  <Text fontSize="sm" color="fg.secondary" lineHeight="1.5">
+                    Review how WalletChan understands the contract interaction.
+                    Raw calldata remains available in advanced details.
+                  </Text>
+                </Box>
 
-            <Box py={3} borderBottom="1px solid" borderColor="border.subtle">
-              <HStack spacing={3} justify="space-between" minW={0} align="center">
-                <Text fontSize="xs" color="fg.secondary">Recipient</Text>
-                <LabeledAddressPopover
+                <Box py={3} borderBottom="1px solid" borderColor="border.subtle">
+                  <HStack spacing={3} justify="space-between" minW={0} align="center">
+                    <Text fontSize="xs" color="fg.secondary">Recipient</Text>
+                    <LabeledAddressPopover
+                      chainId={chainId}
+                      address={to}
+                      contextLabel="recipient address"
+                      explorer={explorer}
+                      label={`${to.slice(0, 8)}…${to.slice(-6)}`}
+                      maxW="200px"
+                    />
+                  </HStack>
+                </Box>
+
+                <ClearSigningView
+                  kind="calldata"
                   chainId={chainId}
-                  address={to}
-                  contextLabel="recipient address"
-                  explorer={explorer}
-                  label={`${to.slice(0, 8)}…${to.slice(-6)}`}
-                  maxW="200px"
+                  from={from}
+                  to={to}
+                  calldata={calldata}
+                  onResolved={(matched) =>
+                    setClearSigningStatus(matched ? "matched" : "absent")
+                  }
                 />
-              </HStack>
-            </Box>
+              </>
+            )}
 
-            <ClearSigningView
-              kind="calldata"
-              chainId={chainId}
-              from={from}
-              to={to}
-              calldata={calldata}
-              onResolved={(matched) =>
-                setClearSigningStatus(matched ? "matched" : "absent")
-              }
-            />
-
-            {clearSigningStatus !== "loading" && (
+            {(!to || !from || clearSigningStatus !== "loading") && (
               <CalldataDecoder
                 calldata={calldata}
                 to={to}
                 chainId={chainId}
-                defaultCollapsed={clearSigningMatched}
+                defaultCollapsed={Boolean(to && clearSigningMatched)}
               />
             )}
           </VStack>

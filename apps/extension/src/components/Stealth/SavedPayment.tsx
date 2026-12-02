@@ -40,8 +40,6 @@ export function SavedPayment({
     onExit,
   );
   const review = item.status === "review";
-  const canRefreshPlainGas = offline && review && !submitting && item.asset === "eth" &&
-    !item.transferData && !item.atomic && BigInt(item.steps[0]?.gas ?? "0") > 100_000n;
   const confirmed = item.status === "confirmed";
   const revise = (atomic: boolean, fees?: ReviewFees) =>
     void wallet.run(async () => {
@@ -121,11 +119,7 @@ export function SavedPayment({
         )
       }
       progress={
-        canRefreshPlainGas && !request ? (
-          <Button variant="outline" isDisabled={busy} onClick={() => revise(false)}>
-            Refresh gas estimate
-          </Button>
-        ) : request && next && request.index === item.steps.indexOf(next) ? (
+        request && next && request.index === item.steps.indexOf(next) ? (
           <EnvelopeExchange
             key={request.envelope}
             envelope={request.envelope}

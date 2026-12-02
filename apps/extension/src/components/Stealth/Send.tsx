@@ -281,6 +281,9 @@ export function PrivateSendScreen({
                 trimmedHexData: hexData.trim(), hexDataIsEmpty: parsed === "0x",
                 isHexDataValid: transferData !== null,
               }}
+              chainId={11155111}
+              decodeDisabledReason={parsed === "0x" ? "Add calldata to decode." :
+                transferData === null ? "Enter valid transaction data to decode." : null}
               helperText="These bytes will be public on the ETH transfer to the one-time address."
               errorText={tooLarge ? `LocalVault payment data must fit within ${LOCAL_VAULT_PAYMENT_DATA_BYTES} bytes.` : undefined}
             />

@@ -9,6 +9,8 @@ import { SavedPayment } from "../../src/components/Stealth/SavedPayment";
 import { useSavedPayment } from "../../src/components/Stealth/useSavedPayment";
 import type { PortfolioToken } from "../../src/chrome/portfolio/api";
 import { SepoliaSwitch } from "../../src/components/Stealth/SepoliaSwitch";
+import { decodeAttachedData } from "../../src/lib/decoder/attachedData";
+import { encodeFunctionData, erc20Abi, stringToHex } from "viem";
 import { PrivateSendScreen } from "../../src/components/Stealth/Send";
 import type { SendPreview } from "../../src/components/Stealth/sendModel";
 import { ThemeProvider } from "../../src/theme";
@@ -120,7 +122,7 @@ test("review puts the exact amount and one-time address before technical details
   assert(!html.includes("Public registry"));
   const offline = render(createElement(SavedPayment, { ...props, offline: true }));
   assert(offline.includes("Get LocalVault request"));
-  assert(offline.includes("Refresh gas estimate"));
+  assert(!offline.includes("Refresh gas estimate"));
   const withData = render(createElement(SavedPayment, { ...props, item: { ...item, transferData: "0xcafe" } }));
   assert(withData.includes("ETH transaction data") && withData.includes("0xcafe"));
   assert(!offline.includes("Send in one transaction"));
@@ -300,4 +302,27 @@ test("off-network private Send keeps both networks and the switch action togethe
   assert(html.includes("Current network") && html.includes(">Ethereum<"));
   assert(html.includes("Payment network") && html.includes(">Ethereum Sepolia<"));
   assert.match(html, /<button[^>]*>Switch to Sepolia<\/button>/);
+});
+
+test("private Send enables Decode for valid bytes before a recipient is entered", () => {
+  const wallet = { busy: false, state: { enabled: true, pendingSends: [] } } as Wallet;
+  for (const [input, disabled] of [["0x", true], ["0xf", true], ["0xcafe", false]] as const) {
+    const html = render(createElement(PrivateSendScreen, {
+      account: { id: "sender", address: account }, initialToken: null, initialAmount: "",
+      initialRecipient: "", initialData: input, wallet, onBack() {}, onExit() {},
+    }));
+    const button = html.match(/<button\b[^>]*>(?:(?!<\/button>)[\s\S])*?Decode<\/button>/u)?.[0];
+    assert(button);
+    assert.equal(/\sdisabled(?:=|\s|>)/.test(button), disabled);
+  }
+});
+
+test("attached ETH data recognizes local signatures and text, preserving unknown bytes for Raw", () => {
+  const transfer = encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [account, 75n] });
+  const result = decodeAttachedData(transfer);
+  assert.equal(result?.signature, "transfer(address,uint256)");
+  assert.deepEqual(result.args.map(arg => arg.value), [account, "75"]);
+  assert.equal(decodeAttachedData(stringToHex("Hello 🌙"))?.args[0].value, "Hello 🌙");
+  assert.equal(decodeAttachedData("0xcafe"), null);
+  assert.equal(decodeAttachedData(`${transfer}ff`), null);
 });

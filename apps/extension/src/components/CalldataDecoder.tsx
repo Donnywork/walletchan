@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, memo } from "react";
+import { useState, useEffect, memo } from "react";
 import {
   Box,
   VStack,
@@ -13,6 +13,8 @@ import {
 import { ChevronDownIcon, ChevronRightIcon } from "@chakra-ui/icons";
 import { CopyButton } from "@/components/CopyButton";
 import { ShapesLoader } from "@/components/Chat/ShapesLoader";
+import type { Hex } from "viem";
+import { decodeAttachedData } from "@/lib/decoder/attachedData";
 import { decodeRecursive } from "@/lib/decoder";
 import { renderParams } from "@/components/renderParams";
 import type { DecodeRecursiveResult } from "@/lib/decoder/types";
@@ -20,7 +22,7 @@ import { isDarkThemeId, useTheme } from "@/theme";
 
 interface CalldataDecoderProps {
   calldata: string;
-  to: string;
+  to?: string;
   chainId: number;
   onFunctionName?: (name: string) => void;
   /**
@@ -141,7 +143,6 @@ function CalldataDecoder({ calldata, to, chainId, onFunctionName, defaultCollaps
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"decoded" | "raw">("raw");
   const [expanded, setExpanded] = useState(!defaultCollapsed);
-  const localResultRef = useRef<DecodeRecursiveResult>(null);
 
   useEffect(() => {
     if (!calldata || calldata === "0x") {
@@ -154,59 +155,22 @@ function CalldataDecoder({ calldata, to, chainId, onFunctionName, defaultCollaps
     const decode = async () => {
       setLoading(true);
 
-      // Phase 1: Instant local decode (no ABI fetch)
       try {
-        const localDecoded = await decodeRecursive({ calldata });
-
+        const initial = to ? await decodeRecursive({ calldata }) : decodeAttachedData(calldata as Hex);
         if (cancelled) return;
+        setResult(initial);
+        setTab(initial ? "decoded" : "raw");
+        if (initial || !to) setLoading(false);
+        if (!to) return;
 
-        if (localDecoded && localDecoded.functionName) {
-          localResultRef.current = localDecoded;
-          setResult(localDecoded);
-          setTab("decoded");
-          setLoading(false);
-
-          // Phase 2: Background ABI fetch for better param names
-          try {
-            const abiDecoded = await decodeRecursive({
-              calldata,
-              address: to,
-              chainId,
-            });
-
-            if (cancelled) return;
-
-            if (isAbiDecodeBetter(localResultRef.current, abiDecoded)) {
-              setResult(abiDecoded);
-            }
-          } catch {
-            // ABI fetch failed — keep local result
-          }
-        } else {
-          // Local decode failed — try with ABI fetch
-          try {
-            const abiDecoded = await decodeRecursive({
-              calldata,
-              address: to,
-              chainId,
-            });
-
-            if (cancelled) return;
-
-            if (abiDecoded && abiDecoded.functionName) {
-              setResult(abiDecoded);
-              setTab("decoded");
-            } else {
-              setResult(null);
-            }
-          } catch {
-            if (!cancelled) setResult(null);
-          } finally {
-            if (!cancelled) {
-              setLoading(false);
-            }
-          }
+        // Only a known contract destination can supply address-specific ABI information.
+        const withAbi = await decodeRecursive({ calldata, address: to, chainId }).catch(() => null);
+        if (cancelled) return;
+        if (isAbiDecodeBetter(initial, withAbi)) {
+          setResult(withAbi);
+          if (!initial) setTab("decoded");
         }
+        setLoading(false);
       } catch {
         if (!cancelled) {
           setResult(null);
@@ -427,7 +391,14 @@ function CalldataDecoder({ calldata, to, chainId, onFunctionName, defaultCollaps
               css={scrollStyles}
             >
               <VStack align="start" spacing={1.5} w="full" minW={0}>
-                {result.args.map((arg, i) => renderParams(i, arg, chainId))}
+                {result.args.map((arg, i) => to ? renderParams(i, arg, chainId) : (
+                  <Box key={i} minW={0}>
+                    <Text fontSize="xs" color="fg.secondary">{arg.name || `arg${i}`}</Text>
+                    <Text fontSize="sm" fontFamily="mono" whiteSpace="pre-wrap" overflowWrap="anywhere">
+                      {String(arg.value)}
+                    </Text>
+                  </Box>
+                ))}
               </VStack>
             </Box>
           </VStack>

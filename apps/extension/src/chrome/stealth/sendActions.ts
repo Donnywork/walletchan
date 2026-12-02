@@ -2,7 +2,7 @@ import { isAddress, type Address, type TransactionSerializableEIP1559 } from "vi
 import { privateKeyToAccount } from "viem/accounts";
 import { WALLET_SECRET_OPERATION_LOCK_KEY, withStorageLock } from "../storage/lock";
 import { resolveLocalSwapPrivateKey } from "../transactions/swaps/accountPolicy";
-import { prepareSend, publicSend, reviseSend, type PreparedSend, type SendInput } from "./send";
+import { prepareSend, publicSend, reviseSend, refreshOfflineTransferGas, type PreparedSend, type SendInput } from "./send";
 import { paymentData } from "./transferData";
 import { LOCAL_VAULT_PAYMENT_DATA_BYTES } from "../../lib/transactionData";
 import { assertNonceAvailable } from "../localVault/nonceReservation";
@@ -99,9 +99,19 @@ export async function sendAction(session: StealthSession, m: Record<string, unkn
     let response = m.response;
     if (response !== undefined && (!offline || typeof response !== "string" || m.action === "pollSend"))
       throw Error("Invalid offline payment response");
+    const signingDraft = offline && draft.status === "review" && response === undefined
+      ? await refreshOfflineTransferGas(session.client(), draft)
+      : draft;
+    if (signingDraft !== draft) {
+      await session.update((s) => {
+        const index = s.pendingSends.findIndex(row => row.id === id && row.status === "review");
+        if (index < 0) throw Error("This payment review has changed");
+        s.pendingSends[index] = signingDraft;
+      });
+    }
     const child = offline && account.stealthParentId ? await matchedDappAddress(account) : undefined;
 
-    const result = await runSend(session.client(), draft, {
+    const result = await runSend(session.client(), signingDraft, {
       pollPendingReceipt: m.action === "pollSend",
       assertCurrent: async () => {
         await session.current();

@@ -196,6 +196,28 @@ export async function estimatePaymentGas(
   return (estimate * 120n + 99n) / 100n;
 }
 
+/** Recheck legacy oversized ETH quotes when issuing an unsigned LocalVault request.
+ * Only a lower verified gas allowance changes. Offline responses bind to the exact bytes. */
+export async function refreshOfflineTransferGas(client: StealthClient, draft: PreparedSend) {
+  if (draft.status !== "review" || draft.atomic || draft.asset !== "eth" || draft.transferData)
+    return draft;
+  const transfer = draft.steps[0];
+  const previous = BigInt(transfer.gas);
+  if (previous <= 100_000n) return draft;
+  const maxFeePerGas = BigInt(draft.maxFeePerGas);
+  const gas = await estimatePaymentGas(client, draft.account, paymentCalls(draft)[0], {
+    maxFeePerGas, maxPriorityFeePerGas: BigInt(draft.maxPriorityFeePerGas),
+  });
+  if (gas >= previous) return draft;
+  const updated: PreparedSend = {
+    ...draft,
+    steps: [{ ...transfer, gas: gas.toString() }, ...draft.steps.slice(1)],
+    maximumFees: (BigInt(draft.maximumFees) - (previous - gas) * maxFeePerGas).toString(),
+  };
+  assertSend(updated);
+  return updated;
+}
+
 export function assertSend(s: PreparedSend): void {
   if (
     !s ||

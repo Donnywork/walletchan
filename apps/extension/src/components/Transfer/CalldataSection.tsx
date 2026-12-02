@@ -32,10 +32,10 @@ interface CalldataSectionProps {
       "setIsContractDeployment" | "canShowDeployToggle">>;
   helperText?: string;
   errorText?: string;
-  decodeDisabledReason?: string | null;
+  decodeDisabledReason: string | null;
   fromAddress?: string;
   resolvedAddress?: string | null;
-  chainId?: number;
+  chainId: number;
 }
 
 export function CalldataSection({
@@ -109,7 +109,7 @@ export function CalldataSection({
               </Text>
             )}
           </HStack>
-          {isHexDataExpanded && chainId !== undefined &&
+          {isHexDataExpanded &&
             (canShowDeployToggle || !isContractDeployment) &&
             (canShowDeployToggle ? (
               isContractDeployment ? (
@@ -144,7 +144,6 @@ export function CalldataSection({
               <Tooltip
                 label={decodeDisabledReason || "Decode calldata"}
                 fontSize="xs"
-                hasArrow
                 isDisabled={canOpenDecoder}
               >
                 <Box as="span" display="inline-block" flexShrink={0}>
@@ -238,14 +237,14 @@ export function CalldataSection({
           </Box>
         </Collapse>
       </Box>
-      {decodeModal.isOpen && canOpenDecoder && resolvedAddress && fromAddress && chainId !== undefined && (
+      {decodeModal.isOpen && canOpenDecoder && (
         <Suspense fallback={null}>
           <NativeCalldataDecodeModal
             isOpen={decodeModal.isOpen}
             onClose={decodeModal.onClose}
             calldata={trimmedHexData}
             from={fromAddress}
-            to={resolvedAddress}
+            to={resolvedAddress ?? undefined}
             chainId={chainId}
           />
         </Suspense>
