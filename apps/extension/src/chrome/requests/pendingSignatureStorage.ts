@@ -22,6 +22,7 @@ export interface SignatureParams {
 export interface PendingSignatureRequest {
   id: string;
   signature: SignatureParams;
+  stealthParentId?: string;
   origin: string;
   favicon: string | null;
   chainName: string;
@@ -110,6 +111,22 @@ export async function removePendingSignatureRequest(sigId: string): Promise<void
     await chrome.storage.local.set({ [STORAGE_KEY]: filtered });
   });
   await updateSignatureBadge();
+}
+
+/** Deliver an offline signature to its injected requester and consume the prompt in one storage write. */
+export async function deliverOfflineSignature(expected: PendingSignatureRequest, signature: string, assertCurrent: () => void) {
+  const resultKey = "sigResult:" + expected.id;
+  await withStorageLock(STORAGE_LOCK_KEY, async () => {
+    const requests = await getPendingSignatureRequests();
+    if (expected.walletConnect || JSON.stringify(requests.find(r => r.id === expected.id)) !== JSON.stringify(expected))
+      throw new Error("Dapp signature request changed");
+    assertCurrent();
+    await chrome.storage.local.set({
+      [STORAGE_KEY]: requests.filter(r => r.id !== expected.id),
+      [resultKey]: { result: { success: true, signature }, timestamp: Date.now() },
+    });
+  });
+  await updateSignatureBadge().catch(() => undefined);
 }
 
 /**

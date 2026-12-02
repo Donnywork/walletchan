@@ -18,7 +18,7 @@ async function collectTests(directory, relativeDirectory = "tests") {
       }
       if (
         entry.isFile() &&
-        entry.name.endsWith(".test.ts") &&
+        /\.test\.(?:ts|mjs)$/.test(entry.name) &&
         !RUNTIME_QA_TESTS.has(entry.name)
       ) {
         return [relativePath];

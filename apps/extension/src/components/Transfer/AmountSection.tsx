@@ -2,7 +2,6 @@ import {
   Box,
   Button,
   HStack,
-  Input,
   InputGroup,
   InputLeftElement,
   InputRightElement,
@@ -18,6 +17,7 @@ import { formatUsd } from "@/lib/currencyFormatUtils";
 import { BALANCE_SLIDER_SNAP_POINTS } from "@/sounds/useSliderValueSound";
 import { formatTokenAmount } from "./formatting";
 import type { TransferPreparation } from "./hooks/useTransferPreparation";
+import { SendAmountInput } from "./SendFields";
 
 interface AmountSectionProps {
   token: PortfolioToken | null;
@@ -88,16 +88,9 @@ export function AmountSection({ token, preparation }: AmountSectionProps) {
             </Text>
           </InputLeftElement>
         )}
-        <Input
-          id="send-amount"
-          placeholder="0.0"
+        <SendAmountInput
           value={amount}
           onChange={(event) => updateAmount(event.target.value)}
-          fontFamily="mono"
-          fontSize="lg"
-          fontWeight="500"
-          inputMode="decimal"
-          autoComplete="off"
           pl={isUsdMode ? "28px" : undefined}
           pr={amountInputRightPadding}
         />

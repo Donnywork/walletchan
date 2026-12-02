@@ -98,6 +98,7 @@ export async function addLocalVaultAccount(
   address: string,
   displayName?: string,
   expectedAuthEpoch?: string,
+  stealthParentId?: string,
 ): Promise<LocalVaultAccount> {
   const newAccount = await withStorageLock(ACCOUNTS_LOCK_KEY, async () => {
     const accounts = await getAccounts();
@@ -107,6 +108,7 @@ export async function addLocalVaultAccount(
     const account: LocalVaultAccount = {
       id: crypto.randomUUID(),
       type: "localVault",
+      ...(stealthParentId ? {stealthParentId} : {}),
       address: normalizedAddress,
       displayName,
       createdAt: Date.now(),
@@ -116,6 +118,7 @@ export async function addLocalVaultAccount(
     await saveAccounts(accounts);
     return account;
   });
+  if (stealthParentId) return newAccount;
   await setActiveAccountId(newAccount.id, expectedAuthEpoch).catch((error) => {
     console.warn("[accountStorage] Failed to select newly added account:", error);
   });

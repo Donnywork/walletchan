@@ -60,6 +60,13 @@ test("nonce preview is read-only and exact reservations never move the cache bac
 
     manager.resetNonce(address, 1);
     assert.equal(await manager.peekNextNonce(address, 1), 5);
+    // The RPC observations can coincide while two normal/stealth sends are in flight.
+    assert.deepEqual(await Promise.all([
+      manager.getNextNonce(address, 1),
+      manager.getNextNonce(address, 1),
+    ]), [5, 6]);
+    assert.equal(manager.reserveNextObservedNonce(address, 1, 5), 7);
+    assert.equal(await manager.getNextNonce(address, 1), 8);
     assert.ok(hooks.calls.every((call) => call[1] === "eth_getTransactionCount"));
   } finally {
     await server?.close();

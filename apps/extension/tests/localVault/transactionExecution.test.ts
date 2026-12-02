@@ -160,6 +160,19 @@ test("submit refuses when no request was prepared", async () => {
   assertNothingBroadcast();
 });
 
+test("ordinary transfer preparation and final submit both honor a separate stealth nonce claim", async () => {
+  const {id, unsignedTx} = await preparedRequest();
+  local.stealthV1 = {submissions: [{account: from, from, nonce: 3, kind: "register", status: "pending", hash: keccak256("0x1234")}]};
+  const fresh = await handlePrepareLocalVaultTransaction(pending.id, gasOverrides);
+  assert.ok(!fresh.success);
+  assert.match(fresh.error, /already uses this nonce/);
+  const stale = await handleSubmitLocalVaultResponse(pending.id, await responseFor(id, unsignedTx));
+  assert.ok(!stale.success);
+  assert.match(stale.error, /already uses this nonce/);
+  assertNothingBroadcast();
+  assert.equal(await getTxById(pending.id), null);
+});
+
 test("submit refuses a response for a different request id", async () => {
   const { unsignedTx } = await preparedRequest();
   const result = await handleSubmitLocalVaultResponse(pending.id, await responseFor("someotherid", unsignedTx));

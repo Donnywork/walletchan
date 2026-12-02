@@ -35,6 +35,8 @@ export function buildSignTransactionRequest(input: {
   chainId: number;
   from: string;
   unsignedTx: Hex;
+  payment?: Hex[];
+  stealth?: { account: string; ephemeralPubKey: Hex };
 }): string {
   return JSON.stringify({
     v: LOCAL_VAULT_ENVELOPE_VERSION,
@@ -44,6 +46,8 @@ export function buildSignTransactionRequest(input: {
       chainId: input.chainId,
       from: input.from,
       tx: input.unsignedTx.toLowerCase(),
+      ...(input.payment ? { payment: input.payment } : {}),
+      ...(input.stealth ? { stealth: input.stealth } : {}),
     },
   });
 }

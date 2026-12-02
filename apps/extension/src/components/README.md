@@ -58,6 +58,9 @@ integration boundary, not the default home for new implementations.
   custody, proving, RPC, signing, and submission effects remain in background
   domains.
 - `SignatureConfirmation/` owns signature-decision screen composition.
+- `Stealth/` owns the Sepolia network switch, ordered or atomic send review,
+  copy-paste vault registration and withdrawal, and manual discovery. It uses
+  the wallet-only background router for every network or signing operation.
 - `Swap/` owns swap/bridge selection, quoting, review, and execution UI.
 - `TransactionConfirmation/` owns single-transaction review and decisions.
 - `TransactionDetails/` owns Activity detail modal/screen presentation.

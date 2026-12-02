@@ -62,6 +62,7 @@ export function pinnedSignatureRequest(
 ): PinnedSignatureRequest {
   return {
     ...base,
+    ...(account.type === "localVault" && account.stealthParentId ? {stealthParentId:account.stealthParentId} : {}),
     accountId: account.id,
     accountAddress: account.address.toLowerCase(),
     accountType: account.type,

@@ -114,7 +114,7 @@ function PortfolioRow({
       </ListItemContent>
       <VStack flexShrink={0} spacing={0} align="end">
         <ListItemMeta color="fg.primary">
-          {formatTokenBalance(token.balance)}
+          {token.balance && formatTokenBalance(token.balance)}
         </ListItemMeta>
         {token.valueUsd > 0 && (
           <ListItemMeta fontSize="xs">{formatUsd(token.valueUsd)}</ListItemMeta>

@@ -164,8 +164,7 @@ export function TransferNotices({
           p={3}
         >
           <Text fontSize="sm" color="accentFg.highlight" fontWeight="700">
-            LocalVault account — you sign in LocalVault by copy and paste.
-            Only ETH transfers on Sepolia are supported for now.
+            Sign Sepolia ETH transfers and stealth payments offline in LocalVault.
           </Text>
         </Box>
       )}

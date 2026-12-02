@@ -94,7 +94,8 @@ export function useTransferRecipient({
       avatar: identities.get(key)?.avatar ?? null,
     };
   }, [accountsByAddress, contactIdentitiesByAddress, getAccountDisplayName, identities, recipient]);
-  const remoteResolver = useAddressResolver(localRecipientIdentity ? "" : recipient, 500, chainId);
+  const remoteInput = localRecipientIdentity || /^st:/i.test(recipient.trimStart()) ? "" : recipient;
+  const remoteResolver = useAddressResolver(remoteInput, 500, chainId);
   const resolver = localRecipientIdentity
     ? {
         resolvedAddress: localRecipientIdentity.address,

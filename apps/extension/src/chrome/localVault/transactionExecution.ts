@@ -37,7 +37,7 @@ import {
 } from "../session/storage";
 import type { GasOverrides } from "../transactions/localExecution";
 import { processingTxIds } from "../transactions/runtime";
-import { addTxToHistory, getTxById, getTxHistoryPage, updateTxInHistory, type TxHistoryCursor } from "../txHistoryStorage";
+import { addTxToHistory, getTxById, updateTxInHistory } from "../txHistoryStorage";
 import type { LocalVaultAccount } from "../types";
 import {
   buildSignTransactionRequest,
@@ -49,6 +49,7 @@ import { localVaultUnsupportedReason, validLocalVaultGasLimit } from "./policy";
 import { captureLocalVaultAuthority, captureLocalVaultSession } from "./authority";
 import { localVaultRpc } from "./broadcast";
 import { publishLocalVaultResult, recordLocalVaultFailure } from "./resultJournal";
+import { assertNonceAvailable } from "./nonceReservation";
 
 type PrepareResult =
   | { success: true; envelope: string }
@@ -107,17 +108,6 @@ async function loadLocalVaultPending(
   return { ok: true, pending, account };
 }
 
-async function assertNonceAvailable(chainId: number, from: string, nonce: number) {
-  let cursor: TxHistoryCursor | null = null;
-  do {
-    const page = await getTxHistoryPage({ ownerAddress: from, chainId, cursor, limit: 100 });
-    if (page.items.some(row => row.txHash && row.status !== "dropped" && row.tx.nonce === nonce)) {
-      throw new Error("Another transaction already uses this nonce. Wait for the RPC nonce to advance, then confirm again.");
-    }
-    cursor = page.nextCursor;
-  } while (cursor);
-}
-
 export async function handlePrepareLocalVaultTransaction(
   txId: string,
   gasOverrides?: GasOverrides,
@@ -157,6 +147,8 @@ export async function handlePrepareLocalVaultTransaction(
     // Also rejects a priority fee above the max fee.
     const unsignedTx = serializeTransaction(unsigned);
     const id = createLocalVaultRequestId();
+    const child = account.stealthParentId ? await (await import("../stealth/dappAddress")).matchedDappAddress(account) : undefined;
+    const stealth = child && {account:child.account,ephemeralPubKey:child.ephemeralPubKey};
     const stored: StoredLocalVaultRequest = {
       version: 1,
       id,
@@ -176,7 +168,7 @@ export async function handlePrepareLocalVaultTransaction(
     });
     return {
       success: true,
-      envelope: buildSignTransactionRequest({ id, chainId: stored.chainId, from, unsignedTx }),
+      envelope: buildSignTransactionRequest({ id, chainId: stored.chainId, from, unsignedTx, stealth }),
     };
   } catch (error) {
     return {

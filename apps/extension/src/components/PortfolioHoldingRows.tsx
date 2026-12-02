@@ -125,13 +125,13 @@ function TokenIdentity({ token, chainName, resolveLogo }: TokenIdentityProps) {
 
 export interface PortfolioTokenRowProps {
   token: PortfolioToken;
-  customTokenKeys: Set<string>;
-  tokenKey: string;
-  networksInfo: NetworksInfo;
+  customTokenKeys?: Set<string>;
+  tokenKey?: string;
+  networksInfo?: NetworksInfo;
   onTokenClick?: (token: PortfolioToken) => void;
   onSwapClick?: (token: PortfolioToken) => void;
-  onEditToken: (token: PortfolioToken) => void;
-  onHideToken: (token: PortfolioToken) => void;
+  onEditToken?: (token: PortfolioToken) => void;
+  onHideToken?: (token: PortfolioToken) => void;
   resolveLogo: (url: string | undefined) => string | undefined;
   hideValue: boolean;
   formatUsd: (value: number) => string;
@@ -154,7 +154,7 @@ export function PortfolioTokenRow({
 }: PortfolioTokenRowProps) {
   const [isActionsOpen, setIsActionsOpen] = useState(false);
   const actionsButtonRef = useRef<HTMLButtonElement>(null);
-  const isCustom = customTokenKeys.has(tokenKey);
+  const isCustom = onEditToken && tokenKey && customTokenKeys?.has(tokenKey);
   const resolvedChain = getResolvedChainById(token.chainId, networksInfo);
   const chainName =
     resolvedChain?.name ??
@@ -163,7 +163,7 @@ export function PortfolioTokenRow({
   const isNativeToken = isNativePortfolioToken(token);
   const canSwap = !!onSwapClick && resolvedChain?.isSwapSupported === true;
   const canHide =
-    !isNativeToken &&
+    !!onHideToken && !isNativeToken &&
     ERC20_ADDRESS_REGEX.test(token.contractAddress) &&
     token.contractAddress.toLowerCase() !== ZERO_ADDRESS;
   const canCopy =
@@ -205,7 +205,7 @@ export function PortfolioTokenRow({
   const handleAction = (choiceId: string) => {
     if (choiceId === "send") onTokenClick?.(token);
     else if (choiceId === "swap") onSwapClick?.(token);
-    else if (choiceId === "edit") onEditToken(token);
+    else if (choiceId === "edit") onEditToken?.(token);
   };
 
   const rowContent = displayMode === "chainBreakdown" ? (

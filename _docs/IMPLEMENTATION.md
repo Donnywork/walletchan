@@ -1244,6 +1244,20 @@ Because it is not a direct signer, its address is not part of the external
 V3/V4 typed-data `verifyingContract` protection in M1
 (`signatures/externalTypedData.ts`).
 
+### Sepolia stealth payments
+
+Public and private Send share the composer layout. The private review uses the same Gas fee popover as a normal transaction. Editing fees or switching to one transaction re-estimates an unsigned payment at the same one-time address and issues a fresh review ID. While the initiating screen is open, a timed-out receipt check polls its saved hash and continues the approved payment when mined. A missing hash requires explicit Resume to rebroadcast. **Done** dismisses the confirmed receipt and returns to Holdings. **Back to edit** returns to the current unsigned draft.
+
+The trusted wallet UI enters through `stealthWallet`. LocalVault, private-key and seed accounts send to stealth meta-addresses. LocalVault uses an offline approval for each ordered transaction. LocalVault scans, sends from matched addresses, approves Sepolia ETH/USDC swaps and signs EIP-191 personal messages through v1 copy-paste envelopes. The parent home aggregates balances and opens each address. Explicitly linked addresses also handle injected dapp personal_sign prompts. Stealth RPC requests require an enabled user endpoint, chain ID 11155111 and matching deployment bytecode. Ordered sends save each signed hash before dispatch. Resume verifies that hash and its effects before the next step. Atomic sends require a compatible delegation and support ETH and pinned Sepolia USDC. [Domain and test boundaries](../apps/extension/src/chrome/stealth/README.md)
+
+Opening Receive checks the owning LocalVault account’s public registration on its enabled Sepolia endpoint. A registered meta-address can be copied directly. An empty registry entry opens the inline registration form, and a failed read offers Retry.
+
+Scan resumes its saved position. For a new automatic scan the background uses the earliest local confirmed registration across its LocalVault accounts, or the Sepolia announcer deployment if any account lacks that history. **Search full history** also includes payments received before registration. Empty completed ranges advance the checkpoint without an offline exchange.
+Each log request covers at most ten blocks and narrows on a provider range or response-size limit.
+**Scan now** reads one batch of up to twelve consecutive ranges. For longer scans, **Continue scan**
+searches toward the saved finalized block and **Pause scan** stops after the current batch.
+Reopening Scan restores the saved position or the pending LocalVault scan request.
+
 ### Trezor Architecture
 
 - **Browser and dependency boundary:** Trezor is Chromium-only. Exact-pinned
@@ -1332,7 +1346,7 @@ V3/V4 typed-data `verifyingContract` protection in M1
 - **Production budgets and packaging:** the generated background bundle
   receives syntax-only Terser compaction with `compress: false` and
   `mangle: false` before the existing fixed 4 MiB budget runs. This removes
-  whitespace and comments without optimizer or identifier-rewrite semantics.
+  whitespace and comments. A preceding production transform shortens local variables within first-party worker TypeScript. It preserves function, class, property and module-level names.
   Release scripts delete the exact same-version Chrome or Firefox ZIP before
   writing it, preventing `zip -r` from retaining stale chunks. Firefox removes
   the whole Trezor vendor subtree, including empty directories, before archive

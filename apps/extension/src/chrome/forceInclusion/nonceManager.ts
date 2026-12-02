@@ -44,7 +44,7 @@ export async function getNextNonce(
   chainId: number,
 ): Promise<number> {
   const nextNonce = await peekNextNonce(address, chainId);
-  return reserveNonce(address, chainId, nextNonce);
+  return reserveNextObservedNonce(address, chainId, nextNonce);
 }
 
 /**
@@ -86,6 +86,15 @@ export async function peekNextNonce(
   return nextNonce;
 }
 
+/** Reserve against the latest cache after a caller obtained a pending nonce from its own RPC. */
+export function reserveNextObservedNonce(address: string, chainId: number, observed: number): number {
+  const cached = nonceCache.get(cacheKey(address, chainId));
+  const next = cached && Date.now() - cached.timestamp < NONCE_TTL_MS
+    ? Math.max(cached.value, observed)
+    : observed;
+  return reserveNonce(address, chainId, next);
+}
+
 /**
  * Reserve an exact reviewed nonce for one broadcast. A lower custom nonce is
  * allowed for replacement transactions, but it must never move the rapid-send
@@ -111,6 +120,13 @@ export function reserveNonce(
     timestamp: Date.now(),
   });
   return normalized;
+}
+
+/** A failed preparation never reached the network. Preserve any later reservation. */
+export function releaseUnpublishedNonce(address: string, chainId: number, nonce: number): void {
+  const key = cacheKey(address, chainId);
+  const latest = nonceCache.get(key);
+  if (latest?.value === nonce + 1) nonceCache.set(key, { value: nonce, timestamp: latest.timestamp });
 }
 
 /**

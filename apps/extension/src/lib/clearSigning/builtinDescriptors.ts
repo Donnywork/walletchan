@@ -16,6 +16,7 @@
  * extension.
  */
 
+import { ANNOUNCER } from "../../chrome/stealth/deployment";
 import type { Erc7730Descriptor } from "./types";
 
 const GNS_NAME_NFT_ADDRESS = "0x9d51d507bc7264d4fe8ad1cf7fe191933a0a81d6";
@@ -103,6 +104,24 @@ export function getAddressBoundCalldataDescriptor(
 
   const address = contractAddress.toLowerCase();
   const selector = calldata.slice(0, 10).toLowerCase();
+
+  if (chainId === 11155111 && address === ANNOUNCER.toLowerCase() && selector === "0x4d1f9583") {
+    return {
+      context: { contract: { deployments: [{ chainId, address }] } },
+      metadata: { owner: "ERC-5564" },
+      display: { formats: {
+        "announce(uint256 schemeId,address stealthAddress,bytes ephemeralPubKey,bytes metadata)": {
+          intent: "Publish stealth payment announcement",
+          fields: [
+            { path: "#.stealthAddress", label: "One-time address", format: "raw", params: { resolveAddress: false } },
+            { path: "#.schemeId", label: "Scheme", format: "raw" },
+            { path: "#.ephemeralPubKey", label: "Ephemeral public key", format: "raw", params: { resolveAddress: false } },
+            { path: "#.metadata", label: "Announcement metadata", format: "raw", params: { resolveAddress: false } },
+          ],
+        },
+      } },
+    };
+  }
 
   if (address === GNS_NAME_NFT_ADDRESS && GNS_CHAIN_IDS.has(chainId)) {
     return gnsNameNftDescriptor(chainId);

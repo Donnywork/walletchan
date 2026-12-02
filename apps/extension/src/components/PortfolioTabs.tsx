@@ -54,37 +54,12 @@ import { useFollowDappNetwork } from "@/components/Portfolio/useFollowDappNetwor
 import { playInteractionSound } from "@/sounds/soundManager";
 import type { RpcHealthReport } from "@/types";
 
-interface PortfolioTabsProps {
-  address: string;
-  accounts?: import("@/chrome/types").Account[];
-  /**
-   * Chain selected by the active connected dapp, or null when there is no
-   * connected dapp. It is followed while linked; manual filter selection
-   * detaches it until an explicit dapp/extension chain switch relinks it.
-   */
-  connectedDappChainId?: number | null;
-  connectedDappTabId?: number | null;
-  chainRelinkRequest?: PortfolioChainRelinkRequest | null;
-  activityTabTrigger?: number;
-  holdingsTabTrigger?: number;
-  refreshTrigger?: number;
-  onTokenClick?: (token: PortfolioToken) => void;
-  onSwapClick?: (token: PortfolioToken) => void;
-  onRpcIssuesChange?: (report: RpcHealthReport) => void;
-  onTransactionClick?: (tx: CompletedTransaction) => void;
-  modeToggle?: ReactNode;
-  quickActions?: ReactNode;
-  activitySupplement?: (filterChainId: number | null, onVisibilityChange: (visible: boolean) => void) => ReactNode;
-  onChainBalancesChange?: (
-    totals: ReadonlyMap<number, number>,
-    hidden: boolean,
-  ) => void;
-  onHideTokens?: () => void;
-}
+import type { PortfolioTabsProps } from "./Portfolio/portfolioTabsProps";
+export type { PortfolioTabsProps } from "./Portfolio/portfolioTabsProps";
 /** Delay before refreshing balances after onchain tx confirmation (ms) */
 const POST_CONFIRM_REFRESH_DELAY = 3000;
 
-export default function PortfolioTabs({ address, accounts = [], connectedDappChainId = null, connectedDappTabId = null, chainRelinkRequest = null, activityTabTrigger = 0, holdingsTabTrigger = 0, refreshTrigger = 0, onTokenClick, onSwapClick, onRpcIssuesChange, onTransactionClick, modeToggle, quickActions, activitySupplement, onChainBalancesChange, onHideTokens }: PortfolioTabsProps) {
+export default function PortfolioTabs({ additionalBalance, balanceDetail, addressAssets, refreshAddresses, address, accounts = [], connectedDappChainId = null, connectedDappTabId = null, chainRelinkRequest = null, activityTabTrigger = 0, holdingsTabTrigger = 0, refreshTrigger = 0, onTokenClick, onSwapClick, onRpcIssuesChange, onTransactionClick, modeToggle, quickActions, activitySupplement, onChainBalancesChange, onHideTokens }: PortfolioTabsProps) {
   // On (re)mount, default to whichever tab was most recently requested by the parent.
   // activityTabTrigger increments after a tx is initiated; holdingsTabTrigger
   // increments when the user backs out of send/swap without submitting.
@@ -291,10 +266,15 @@ export default function PortfolioTabs({ address, accounts = [], connectedDappCha
     };
   }, [address]);
 
-  const handleStateChange = useCallback((state: TokenHoldingsStateSnapshot) => {
-    setHoldingsState(state);
-    onChainBalancesChange?.(state.chainTotals, state.hideValue);
-  }, [onChainBalancesChange]);
+  const extra = holdingsState && additionalBalance?.(holdingsState);
+  const extraChain = extra?.chainId;
+  const extraUsd = extra?.usd ?? 0;
+  useEffect(() => {
+    if (!holdingsState || !onChainBalancesChange) return;
+    const totals = new Map(holdingsState.chainTotals);
+    if (extraChain && extraUsd) totals.set(extraChain, (totals.get(extraChain) ?? 0) + extraUsd);
+    onChainBalancesChange(totals, holdingsState.hideValue);
+  }, [holdingsState, extraChain, extraUsd, onChainBalancesChange]);
 
   const handleSnapshotsChanged = useCallback(() => {
     setChartRefreshNonce((n) => n + 1);
@@ -433,16 +413,17 @@ export default function PortfolioTabs({ address, accounts = [], connectedDappCha
         <Profiler id="portfolio-balance-chart" onRender={logPortfolioProfiler}>
           <PortfolioBalanceChart
             address={address}
-            totalValueUsd={holdingsState?.totalValueUsd ?? 0}
+            totalValueUsd={(holdingsState?.totalValueUsd ?? 0) + extraUsd}
             loading={!holdingsState || holdingsState.loading}
             hideValue={holdingsState?.hideValue ?? false}
             onToggleHideValue={holdingsState?.toggleHideValue}
-            onRefresh={holdingsState?.refresh}
+            onRefresh={refreshAddresses ? async () => { await Promise.all([holdingsState?.refresh(), refreshAddresses()]); } : holdingsState?.refresh}
             modeToggle={modeToggle}
             refreshTrigger={refreshTrigger + chartRefreshNonce}
           />
         </Profiler>
 
+        {holdingsState && balanceDetail?.(holdingsState)}
         {quickActions}
 
         <HStack
@@ -538,7 +519,7 @@ export default function PortfolioTabs({ address, accounts = [], connectedDappCha
                 onRpcIssuesChange={onRpcIssuesChange}
                 hideHeader
                 hideCard
-                onStateChange={handleStateChange}
+                onStateChange={setHoldingsState}
                 filterChainId={filterChainId}
                 onShowAllNetworks={showAllNetworks}
                 searchQuery={holdingsView === "assets" ? assetSearchQuery : ""}
@@ -547,6 +528,7 @@ export default function PortfolioTabs({ address, accounts = [], connectedDappCha
               />
             </Profiler>
           </Box>
+          {tabIndex === 0 && addressAssets?.(filterChainId, holdingsState?.hideValue ?? true, assetSearchQuery)}
           {/*
             Keep Activity mounted to preserve state and prevent async history
             loading from collapsing the shared scroll owner on tab changes.
@@ -558,7 +540,7 @@ export default function PortfolioTabs({ address, accounts = [], connectedDappCha
             <Profiler id="portfolio-activity" onRender={logPortfolioProfiler}>
               <ActivityHistory
                 view={activity.view}
-                supplement={activitySupplement?.(filterChainId, setHasSupplementalActivity)}
+                supplement={activitySupplement?.(filterChainId, setHasSupplementalActivity, holdingsState?.hideValue ?? true)}
                 maxItems={10}
                 address={address}
                 accounts={accounts}
@@ -609,7 +591,7 @@ export default function PortfolioTabs({ address, accounts = [], connectedDappCha
               chainId: chain.chainId,
               name: chain.name,
               nativeSymbol: chain.nativeCurrency.symbol,
-              balanceUsd: holdingsState?.chainTotals.get(chain.chainId) ?? 0,
+              balanceUsd: (holdingsState?.chainTotals.get(chain.chainId) ?? 0) + (chain.chainId === extraChain ? extraUsd : 0),
             }))}
             selectedChainId={filterChainId}
             includeAllNetworks

@@ -11,6 +11,7 @@
 | Cross-dapp batch confirmation (user-assembled) | `apps/extension/src/components/CrossDappBatchConfirmation.tsx` | `MultiTxGasEstimateDisplay.tsx` (wraps BatchTransactionConfirmation) |
 | **Swap / Bridge confirmation (internal)** | `apps/extension/src/components/Swap/SwapConfirmation.tsx` | `MultiTxGasEstimateDisplay.tsx` |
 | **Safe approval / execution** | `apps/extension/src/components/SafeApprovals/SafeProposalConfirmation.tsx` | `GasEstimateDisplay.tsx` (execution and final-owner Sign & Execute) |
+| Stealth payment (wallet-initiated, Sepolia) | `apps/extension/src/components/Stealth/PaymentReview.tsx` | `SendFees.tsx` with fee estimates from the configured Stealth RPC |
 
 **When you change anything about gas params, the tier picker, validity, or override plumbing in ANY of these screens, audit the others.** The swap path in particular is easy to miss — it's its own confirmation UI separate from the dapp-initiated batch flow but uses the same underlying `MultiTxGasEstimateDisplay`.
 
@@ -75,3 +76,10 @@ on gas-estimation errors across single, batch, cross-dapp, swap/bridge, and Safe
 execution reviews. Loading reports invalid gas until estimation completes;
 read-only/submitting surfaces disable Retry. Existing fee-token quote Retry
 continues through the quote owner.
+
+
+## Sepolia stealth payment review
+
+The Transfer screen opens a wallet-owned review for LocalVault, private-key and seed senders. LocalVault uses **Get LocalVault request** to review and sign each transaction offline before WalletChan submits it. The user selects a fee tier or custom EIP-1559 fee caps before **Review private payment**. Invalid caps disable review. The sender quotes gas through the configured Stealth RPC and returns the maximum total fee, per-gas caps and each step’s gas limit. **Confirm payment** submits the stored review ID. Ordered and atomic payments use its caps at signing. Resuming displays the saved steps and hashes. Before retrying a mined revert, review the cumulative maximum including previously spent fees.
+
+The five existing surfaces retain their single, batch, cross-dapp, swap/bridge and Safe execution fee controls. Their shared local descriptor resolver can identify `announce` by Sepolia chain, announcer contract and selector. Its one-time address uses a plain text field. The dedicated stealth review formats payment amounts and addresses locally so the generic name and token lookup services receive no Stealth review data.

@@ -1,0 +1,40 @@
+{
+  "sdk": "@scopelift/stealth-address-sdk@1.0.0-beta.5",
+  "vectors": [
+    {
+      "spendingPrivateKey": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "viewingPrivateKey": "0x0000000000000000000000000000000000000000000000000000000000000002",
+      "metaAddress": "0x0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f8179802c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+      "ephemeralPrivateKey": "0x0000000000000000000000000000000000000000000000000000000000000003",
+      "ephemeralPublicKey": "0x02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+      "viewTag": "0xcd",
+      "stealthAddress": "0x7f7d3Bae345AE700dCdA65D1b1f98F43835a17c4",
+      "stealthPrivateKey": "0xcd36b55d26196fc0b96312b01dd978fc5e380c8afeab49aae283f0ca6a814ff5"
+    },
+    {
+      "spendingPrivateKey": "0x0000000000000000000000000000000000000000000000000000000000000007",
+      "viewingPrivateKey": "0x000000000000000000000000000000000000000000000000000000000000000b",
+      "metaAddress": "0x025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc03774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb",
+      "ephemeralPrivateKey": "0x000000000000000000000000000000000000000000000000000000000000000d",
+      "ephemeralPublicKey": "0x03f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+      "viewTag": "0x8d",
+      "stealthAddress": "0x0820B6B6f52aF21ca0956a695eeC8632dF88f201",
+      "stealthPrivateKey": "0x8defc2625851e7f2e90d242134150551076238f19d2e08a676b10381d2ec56bb"
+    },
+    {
+      "spendingPrivateKey": "0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140",
+      "viewingPrivateKey": "0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd036413f",
+      "metaAddress": "0x0379be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f8179803c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+      "ephemeralPrivateKey": "0x0000000000000000000000000000000000000000000000000000000000000013",
+      "ephemeralPublicKey": "0x022b4ea0a797a443d293ef5cff444f4979f06acfebd7e86d277475656138385b6c",
+      "viewTag": "0x22",
+      "stealthAddress": "0xce8D311161E44212021590A271Bdf38f1883000B",
+      "stealthPrivateKey": "0x221e8d5f7bf79483d68ea37dfba799b9bc401ae52b17a6b1c827a297b9795565"
+    }
+  ],
+  "rejectedScalars": [
+    "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+    "0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364142"
+  ]
+}

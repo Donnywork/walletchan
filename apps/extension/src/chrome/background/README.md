@@ -53,6 +53,8 @@ Review order:
    account/seed/Ledger mutation and hardware discovery transport.
    `localVaultRouter.ts` owns master-gated LocalVault account creation and the
    LocalVault prepare/submit copy-paste signing calls.
+   `stealthRouter.ts` accepts `stealthWallet` from the trusted wallet UI and
+   dispatches Sepolia sends, account scans and LocalVault signing requests.
 8. `secretManagementRouter.ts` — trusted-sender plaintext release and pinned
    signature/delegated-permission confirmation transport.
 9. `batchRequestRouter.ts`, `delegationRouter.ts`,

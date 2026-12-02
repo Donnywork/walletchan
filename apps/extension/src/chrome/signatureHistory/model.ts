@@ -68,7 +68,7 @@ export function typedDataHistoryEntry(input: {
 
 export function pendingSignatureHistoryEntry(
   pending: PendingSignatureRequest,
-  account: DirectSigningAccount,
+  account: DirectSigningAccount | import("../types").LocalVaultAccount,
 ): SignatureHistoryEntry {
   const source = pending.walletConnect
     ? "walletconnect"
@@ -77,6 +77,7 @@ export function pendingSignatureHistoryEntry(
       : "injected";
   const origin = pending.senderOrigin ?? pending.origin;
   if (pending.signature.method !== "personal_sign") {
+    if (account.type === "localVault") throw new Error("LocalVault supports personal messages only");
     return {
       ...typedDataHistoryEntry({
         id: `request:${pending.id}`,

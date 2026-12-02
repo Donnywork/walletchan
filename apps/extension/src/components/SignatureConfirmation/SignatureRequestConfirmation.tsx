@@ -1,3 +1,5 @@
+import { isDirectSigningAccountType } from "@/chrome/accounts/accountTypePolicy";
+import { DappMessageApproval } from "@/components/Stealth/DappMessageApproval";
 import { memo, useEffect, useMemo, useState } from "react";
 import { WarningTwoIcon } from "@chakra-ui/icons";
 import { Button, Spinner, VStack } from "@chakra-ui/react";
@@ -131,12 +133,8 @@ function SignatureRequestConfirmation({
     );
   }, [sigRequest.id, erc7710Delegation, clearSigningEligible]);
 
-  const canSign =
-    accountType === "privateKey" ||
-    accountType === "seedPhrase" ||
-    accountType === "ledger" ||
-    accountType === "trezor" ||
-    accountType === "bankr";
+  const offlineMessage = accountType === "localVault" && !!sigRequest.stealthParentId && !!sigRequest.accountId && signature.chainId === 11155111 && signature.method === "personal_sign";
+  const canSign = isDirectSigningAccountType(accountType);
   const isLedgerWaiting = (accountType === "ledger" || accountType === "trezor") && isSubmitting;
 
   const handleCancel = () => {
@@ -340,7 +338,7 @@ function SignatureRequestConfirmation({
       intent={intent.title}
       intentDescription={intent.description}
       intentStatus={
-        !canSign
+        !canSign && !offlineMessage
           ? { label: accountType === "safe" ? "Signing unavailable" : "View only", variant: "warning" }
           : siweBlockingError
             ? { label: "Validation failed", variant: "error" }
@@ -388,10 +386,10 @@ function SignatureRequestConfirmation({
       }
       actionNotice={<VStack align="stretch" spacing={2}>
         <SafeRiskDecision decision={safeDecision} isDisabled={isSubmitting || isRejecting} />
-        {accountType === "safe" ? <ViewOnlySigningNotice message="Safe message signing is not supported yet. Use an owner account to sign as that owner." /> : accountType === "impersonator" ? <ViewOnlySigningNotice /> : accountType === "localVault" ? <ViewOnlySigningNotice message="LocalVault accounts can only send Sepolia ETH transfers. Message signing is not supported yet." /> : accountType === "ledger" || accountType === "trezor" ? <HardwareAccountSigningStatus accountType={accountType} active={isLedgerWaiting} /> : null}
+        {accountType === "safe" ? <ViewOnlySigningNotice message="Safe message signing is not supported yet. Use an owner account to sign as that owner." /> : accountType === "impersonator" ? <ViewOnlySigningNotice /> : offlineMessage ? <DappMessageApproval key={sigRequest.id} accountId={sigRequest.accountId!} sigId={sigRequest.id} onConfirmed={onConfirmed}/> : accountType === "localVault" ? <ViewOnlySigningNotice message="For a stealth address, open its account home and choose Sign to review a personal_sign request in LocalVault." /> : accountType === "ledger" || accountType === "trezor" ? <HardwareAccountSigningStatus accountType={accountType} active={isLedgerWaiting} /> : null}
       </VStack>}
       isInteractionLocked={isLedgerWaiting}
-      confirmAction={confirmButton}
+      confirmAction={offlineMessage ? rejectButton : confirmButton}
       rejectAction={canSign || accountType === "safe" ? rejectButton : undefined}
     />
   );

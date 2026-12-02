@@ -6,10 +6,12 @@ import {
   handleSubmitLocalVaultResponse,
 } from "../../localVault/transactionExecution";
 import { createBackgroundLocalVaultMessageRouter } from "../localVaultRouter";
+import { routeStealthMessage } from "../stealthRouter";
 import type { PendingResolutionComposition } from "./pendingResolution";
 
 export function composeLocalVaultRoutes(pending: PendingResolutionComposition) {
   return {
+    routeStealthMessage,
     routeBackgroundLocalVaultMessage: createBackgroundLocalVaultMessageRouter({
       handleAddLocalVaultAccount,
       handlePrepareLocalVaultTransaction,

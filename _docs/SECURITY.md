@@ -3161,3 +3161,10 @@ copy read-only for one release cycle. Copy failure cannot delete the source.
 Reset and fresh-onboarding cleanup include both storage areas. This migration
 creates no origin permission, signing capability or pending-request authority;
 exact-origin visibility and pinned-account signing gates remain independent.
+
+
+## SA1 Sepolia stealth controls
+
+The service worker rejects `stealthWallet` messages from content scripts and checks the current master session and selected account. Each network operation checks the opt-in setting and the originally selected endpoint. The extension checks the chain ID and canonical deployment hashes. Resuming a payment verifies stored transaction hashes and receipt effects; a reverted paid attempt needs an explicit retry. For outbound LocalVault stealth payments, each offline request includes the full ordered transaction bytes. The terminal checks the asset, amount and one-time address against the announcement. WalletChan verifies the signature against the current step and claims the nonce under the shared LocalVault operation lock before posting. Registration, address sends, exact-input ETH/USDC swaps and bounded router approvals use offline review and signed-byte verification. EIP-191 requests verify the recovered signing address and exact message. An injected dapp signature requires an explicitly linked child account and revalidation of the requesting tab, origin, session and account before delivery. The local `stealthV1` records associate accounts with stealth addresses, and its configured URL can contain a provider credential. Wallet reset covers these records. [Stealth domain](../apps/extension/src/chrome/stealth/README.md)
+
+First-party TypeScript in the production service-worker bundle uses local-variable compaction. Function names, class names, public properties and top-level names are retained. Third-party modules go through the existing final syntax-only compaction and the same bundle-size and forbidden-code checks.

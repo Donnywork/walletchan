@@ -8,6 +8,7 @@ existing direct and lazy imports retain the same default-export contract.
 
 - `TokenTransfer.tsx` composes the screen, pickers, validation gates, and sticky
   actions. It does not fetch balances or publish transactions directly.
+- `SendForm.tsx` provides the shared composer layout for ordinary and private Send. Both expose fee editing on the payment review.
 - `TokenSelectionSection.tsx` renders the chain/token card and adaptive balance.
 - `RecipientSection.tsx` renders address resolution, copy/explorer actions, and
   the contract-recipient acknowledgement.
@@ -122,6 +123,16 @@ Pure amount/account-label behavior is covered by
 `tests/sponsoredTransfers/sponsoredTransferReconciliation.test.ts`. Normal
 private-key/seed-phrase/Bankr signing continues through the transaction suites
 and `qa:extension:signing`.
+
+## Stealth recipients
+
+An eligible sender can open Stealth payments from the recipient field. Pasting
+a meta-address goes directly to the Stealth form before general ENS, contact or
+contract-recipient resolution. A registered address or ENS name on Sepolia
+also gets a Send privately button. The lookup is handled by the wallet-only
+background router and requires the user's Stealth network switch and RPC.
+LocalVault senders use the same recipient entry and approve each ordered transaction in the offline terminal. Receive and scan are available on the account home. See
+[`Stealth/`](../Stealth/README.md) for the interaction and test map.
 
 ## ENS recipient history
 

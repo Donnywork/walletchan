@@ -19,9 +19,10 @@ interface QRCodeModalProps {
   isOpen: boolean;
   onClose: () => void;
   address: string;
+  title?: string;
 }
 
-export function QRCodeModal({ isOpen, onClose, address }: QRCodeModalProps) {
+export function QRCodeModal({ isOpen, onClose, address, title = "Receive" }: QRCodeModalProps) {
   const [copied, setCopied] = useState(false);
   const addressLines = address.match(/.{1,6}/g) ?? [];
 
@@ -43,7 +44,7 @@ export function QRCodeModal({ isOpen, onClose, address }: QRCodeModalProps) {
           borderBottomWidth="1px"
           borderColor="border.subtle"
         >
-          Receive
+          {title}
         </ModalHeader>
         <ModalCloseButton />
         <ModalBody py={5} px={4}>

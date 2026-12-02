@@ -12,6 +12,7 @@ import { blo } from "blo";
 
 import type { Account } from "@/chrome/types";
 import { CopyButton } from "@/components/CopyButton";
+import { LocalVaultReceiveButton } from "@/components/Stealth/LocalVaultReceiveButton";
 import MiddleTruncatedAddress from "@/components/MiddleTruncatedAddress";
 import { getAccountSettingsTypeLabel } from "@/components/accountIdentityLabels";
 import { useCachedAvatarSrc } from "@/hooks/useCachedAvatarSrc";
@@ -157,6 +158,7 @@ export default function AccountSettingsIdentity({
             />
           )}
         </HStack>
+        {account.type === "localVault" && <LocalVaultReceiveButton account={account} />}
       </VStack>
     </HStack>
   );

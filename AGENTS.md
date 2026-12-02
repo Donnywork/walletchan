@@ -385,6 +385,7 @@ apps/extension/src/
 │   │   └── client.ts       # Viem client and bounded RPC transport
 │   ├── ledger/              # Ledger public metadata, offscreen bridge, and guarded signing
 │   ├── localVault/          # Copy-paste envelopes, Sepolia transfer policy, prepare/submit handlers
+│   ├── stealth/             # Wallet UI, Sepolia-only RPC, ordered sends, scan matches and vault withdrawals
 │   │   ├── authority.ts    # Master session, account and site authorization for LocalVault
 │   │   ├── broadcast.ts    # Bounded configured RPC and verified hash handling
 │   │   └── resultJournal.ts # Durable provider result delivery and worker recovery

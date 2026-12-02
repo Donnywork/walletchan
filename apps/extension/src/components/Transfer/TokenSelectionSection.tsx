@@ -20,13 +20,14 @@ interface TokenSelectionSectionProps {
   resolvedCustomToken: PortfolioToken | null;
   customTokenLoading: boolean;
   customTokenError: string | null;
-  networkOptions: readonly NetworkSelectorOption[];
-  onOpenNetworkPicker: () => void;
-  onSelectChain: (chainId: number) => void;
+  networkOptions?: readonly NetworkSelectorOption[];
+  onOpenNetworkPicker?: () => void;
+  onSelectChain?: (chainId: number) => void;
   onSelectToken: (token: PortfolioToken) => void;
-  onResolveCustomAddress: (address: string) => Promise<void>;
+  onResolveCustomAddress: (address: string) => void;
   onSelectCustomToken: (token: PortfolioToken) => void;
-  onTokenSelectorOpenChange: (isOpen: boolean) => void;
+  onTokenSelectorOpenChange?: (isOpen: boolean) => void;
+  showBalance?: boolean;
 }
 
 export function TokenSelectionSection({
@@ -48,6 +49,7 @@ export function TokenSelectionSection({
   onResolveCustomAddress,
   onSelectCustomToken,
   onTokenSelectorOpenChange,
+  showBalance = true,
 }: TokenSelectionSectionProps) {
   const { tokens } = useTheme();
   return (
@@ -61,6 +63,7 @@ export function TokenSelectionSection({
       <HStack spacing={2} align="center" minW={0}>
         <VStack align="flex-start" spacing={1} flex="1 1 0" minW={0}>
           <Button
+            as={onOpenNetworkPicker ? "button" : "div"}
             variant="ghost"
             minH="44px"
             h="auto"
@@ -68,7 +71,8 @@ export function TokenSelectionSection({
             w="full"
             minW={0}
             justifyContent="flex-start"
-            rightIcon={<ChevronRightIcon color="fg.muted" />}
+            rightIcon={onOpenNetworkPicker ? <ChevronRightIcon color="fg.muted" /> : undefined}
+            cursor={onOpenNetworkPicker ? "pointer" : "default"}
             onClick={onOpenNetworkPicker}
           >
             <HStack spacing={2} minW={0}>
@@ -142,7 +146,7 @@ export function TokenSelectionSection({
           />
         </Box>
       </HStack>
-      {token && (
+      {showBalance && token && (
         <Box
           mt={2.5}
           pt={2.5}

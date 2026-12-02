@@ -3,6 +3,7 @@ import path from "path";
 import react from "@vitejs/plugin-react";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 import tsconfigPaths from "vite-tsconfig-paths";
+import { stealthSdkBoundary } from "./scripts/stealth-sdk-boundary";
 
 export const sharedConfig = {
   define: {
@@ -24,6 +25,7 @@ export const sharedConfig = {
     },
   },
   plugins: [
+    stealthSdkBoundary(),
     react(),
     tsconfigPaths(),
     nodePolyfills({

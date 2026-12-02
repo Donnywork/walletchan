@@ -46,18 +46,21 @@ test("Firefox hides Private home entry points while Chrome keeps them", async ()
 });
 
 test("wallet mode control stays compact, tooltip-free, and balance-aligned", async () => {
-  const [toggleSource, portfolioSource, balanceSource, privateHomeSource] = await Promise.all([
+  const [toggleSource, portfolioSource, portfolioProps, balanceSource, balanceHeader, privateHomeSource] = await Promise.all([
     readFile(new URL("../../src/components/WalletModeToggle.tsx", import.meta.url), "utf8"),
     readFile(new URL("../../src/components/PortfolioTabs.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../../src/components/Portfolio/portfolioTabsProps.ts", import.meta.url), "utf8"),
     readFile(new URL("../../src/components/Portfolio/PortfolioBalanceChart.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../../src/components/Portfolio/PortfolioBalanceHeader.tsx", import.meta.url), "utf8"),
     readFile(new URL("../../src/app/home/PrivatePortfolioHome.tsx", import.meta.url), "utf8"),
   ]);
 
   assert.doesNotMatch(toggleSource, /Tooltip/);
   assert.match(toggleSource, /minH="28px"/);
-  assert.match(portfolioSource, /modeToggle\?: ReactNode/);
+  assert.match(portfolioProps, /modeToggle\?: ReactNode/);
   assert.match(portfolioSource, /<PortfolioBalanceChart[\s\S]*?modeToggle=\{modeToggle\}/);
-  assert.match(balanceSource, /Portfolio balance[\s\S]*?\{modeToggle\}/);
+  assert.match(balanceSource, /label="Portfolio balance"\s+trailing=\{modeToggle\}/);
+  assert.match(balanceHeader, /\{label\}[\s\S]*?\{trailing\}/);
   assert.match(privateHomeSource, /Private Balance[\s\S]*?\{modeToggle\}/);
   assert.doesNotMatch(privateHomeSource, /Your Total/);
   assert.match(

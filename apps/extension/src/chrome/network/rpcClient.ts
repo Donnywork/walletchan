@@ -17,12 +17,16 @@ const MAX_CONCURRENT_RPC_REQUESTS = 24;
 let activeRpcRequests = 0;
 
 export class RpcResponseError extends Error {
-  readonly code?: number;
-
-  constructor(message: string, code?: number) {
+  constructor(message: string, readonly code?: number, readonly method?: string) {
     super(message);
     this.name = "RpcResponseError";
-    this.code = code;
+  }
+}
+
+export class RpcHttpError extends Error {
+  constructor(readonly status: number, readonly method: string, readonly rpcError?: RpcResponseError) {
+    super(`RPC request failed: ${status}`);
+    this.name = "RpcHttpError";
   }
 }
 
@@ -248,6 +252,15 @@ function boundedErrorMessage(value: unknown): string {
     : "RPC request failed";
 }
 
+function rpcResponseError(value: unknown, method: string) {
+  const error = value as { message?: unknown; code?: unknown } | null;
+  return new RpcResponseError(
+    boundedErrorMessage(error?.message),
+    typeof error?.code === "number" ? error.code : undefined,
+    method,
+  );
+}
+
 export async function fetchRpcEnvelope(
   rpcUrl: string,
   method: string,
@@ -257,6 +270,7 @@ export async function fetchRpcEnvelope(
     maxResponseBytes?: number;
     requestOrigin?: string;
     allowPrivateWithoutOrigin?: boolean;
+    includeHttpRpcError?: boolean;
   } = {},
 ): Promise<Record<string, unknown>> {
   const endpoint = assertRpcEndpointAllowedForOrigin(
@@ -297,7 +311,15 @@ export async function fetchRpcEnvelope(
       },
     );
     if (!response.ok) {
-      throw new Error(`RPC request failed: ${response.status}`);
+      if (!options.includeHttpRpcError) throw new Error(`RPC request failed: ${response.status}`);
+      let rpcError: RpcResponseError | undefined;
+      try {
+        const body = parseJsonObjectBounded(text, "Invalid RPC response");
+        if (body.error) rpcError = rpcResponseError(body.error, method);
+      } catch {
+        // Gateways can return an empty body or HTML. Retain the HTTP status.
+      }
+      throw new RpcHttpError(response.status, method, rpcError);
     }
     return parseJsonObjectBounded(text, "Invalid RPC response");
   } finally {
@@ -313,11 +335,7 @@ export async function fetchRpcResult(
 ): Promise<unknown> {
   const envelope = await fetchRpcEnvelope(rpcUrl, method, params, options);
   if (envelope.error) {
-    const error = envelope.error as Record<string, unknown>;
-    throw new RpcResponseError(
-      boundedErrorMessage(error?.message),
-      typeof error?.code === "number" ? error.code : undefined,
-    );
+    throw rpcResponseError(envelope.error, method);
   }
   if (!Object.prototype.hasOwnProperty.call(envelope, "result")) {
     throw new Error("RPC response missing result");

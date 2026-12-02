@@ -49,7 +49,7 @@ export const WALLET_UI_MESSAGE_TYPES = [
   "confirmTransactionAsyncLedger",
   "confirmTransactionAsyncTrezor",
   "confirmImpersonatedTransaction",
-  "prepareLocalVaultTransaction", "submitLocalVaultResponse",
+  "prepareLocalVaultTransaction", "submitLocalVaultResponse", "stealthWallet",
   "getTransactionNonce",
   "prepareTransactionReplacement",
   "getFeePaymentOptions",

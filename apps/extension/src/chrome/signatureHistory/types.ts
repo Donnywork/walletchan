@@ -15,7 +15,7 @@ export interface SignatureHistoryEntry {
   createdAt: number;
   accountId: string;
   ownerAddress: string;
-  accountType: DirectSigningAccount["type"];
+  accountType: DirectSigningAccount["type"] | "localVault";
   origin: string;
   source: "injected" | "walletconnect" | "wallet";
   method: string;
@@ -29,7 +29,7 @@ export interface SignatureHistoryEntry {
 export interface SignatureHistoryAccount {
   id: string;
   address: string;
-  type: DirectSigningAccount["type"];
+  type: SignatureHistoryEntry["accountType"];
 }
 export interface StoredSignatureAccount {
   id: string;

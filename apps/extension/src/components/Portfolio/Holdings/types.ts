@@ -9,6 +9,7 @@ export interface LoadPortfolioOptions {
 }
 
 export interface TokenHoldingsStateSnapshot {
+  tokens: PortfolioToken[];
   totalValueUsd: number;
   loading: boolean;
   hideValue: boolean;

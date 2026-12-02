@@ -4,7 +4,6 @@ import {
   Button,
   Checkbox,
   HStack,
-  Input,
   Image,
   Text,
   VStack,
@@ -17,6 +16,7 @@ import { AccountAvatar } from "@/components/AccountIdentity";
 import { LabeledAddressPopover } from "@/components/shared/LabeledAddressPopover";
 import LoadingDots from "@/components/LoadingDots";
 import type { TransferRecipient } from "./hooks/useTransferRecipient";
+import { SendRecipientInput } from "./SendFields";
 
 interface RecipientSectionProps {
   recipientState: TransferRecipient;
@@ -24,6 +24,7 @@ interface RecipientSectionProps {
   label?: string;
   chooserLabel?: string;
   hasPoisoningWarning?: boolean;
+  onStealthInput?: (address: string) => void;
 }
 
 export function RecipientSection({
@@ -32,10 +33,12 @@ export function RecipientSection({
   label = "Recipient",
   chooserLabel = "Contacts",
   hasPoisoningWarning = false,
+  onStealthInput,
 }: RecipientSectionProps) {
   const { tokens } = useTheme();
   const [activeSuggestion, setActiveSuggestion] = useState(0);
   const [isSuggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [unsupportedStealth, setUnsupportedStealth] = useState(false);
   const suggestionListId = useId();
   const {
     recipient,
@@ -134,16 +137,24 @@ export function RecipientSection({
             zIndex={2}
           />
         )}
-        <Input
+        <SendRecipientInput
           pl={inputAvatar ? "48px" : undefined}
-          id="send-recipient"
           placeholder="0x, contacts, .eth, .gwei"
           value={recipient}
           onFocus={() => setSuggestionsOpen(true)}
           onClick={() => setSuggestionsOpen(true)}
           onChange={(event) => {
+            const text = event.target.value;
+            setUnsupportedStealth(false);
+            if (/^st:/i.test(text.trimStart())) {
+              setSuggestionsOpen(false);
+              setRecipient("");
+              if (onStealthInput) onStealthInput(text);
+              else setUnsupportedStealth(true);
+              return;
+            }
             setSuggestionsOpen(true);
-            setRecipient(event.target.value);
+            setRecipient(text);
           }}
           onKeyDown={(event) => {
             if (!showSuggestions) return;
@@ -166,10 +177,6 @@ export function RecipientSection({
             }
           }}
           onBlur={() => window.setTimeout(() => setSuggestionsOpen(false), 100)}
-          fontFamily="mono"
-          fontSize="md"
-          autoComplete="off"
-          spellCheck={false}
           sx={hasPoisoningWarning ? {
             bg: "status.warning.tint",
             borderColor: "status.warning.emphasis",
@@ -258,6 +265,7 @@ export function RecipientSection({
           </VStack>
         )}
       </Box>
+      {unsupportedStealth && <Text role="alert" fontSize="xs" color="status.warning.fg">Choose a LocalVault, private-key or seed-phrase account to send a stealth payment.</Text>}
       {recipient && !isResolving && !isValid && (
         <Text fontSize="xs" color="chart.negative" fontWeight="700" mt={1}>
           {error || "Invalid address or name"}

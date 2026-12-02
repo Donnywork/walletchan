@@ -1,18 +1,22 @@
+import type { ReactNode } from "react";
 import { Grid, Icon } from "@chakra-ui/react";
 import { PrivacyShieldIcon } from "@/components/shared/PrivacyShieldIcon";
 import {
   HomeQuickActionButton,
-  HomeSendIcon,
+  HomeSendIcon, HomeUnshieldIcon,
 } from "@/components/shared/HomeQuickActionButton";
 
 interface HomeQuickActionsProps {
   onSend: () => void;
   onSwap: () => void;
+  onReceive?: () => void;
   onShield?: () => void;
   onMore: () => void;
+  moreLabel?: string;
+  moreIcon?: ReactNode;
   hasConnectedApps?: boolean;
   disabledActions?: Partial<
-    Record<"send" | "swap" | "shield" | "more", string>
+    Record<"send" | "receive" | "swap" | "shield" | "more", string>
   >;
 }
 
@@ -45,24 +49,29 @@ const MoreIcon = () => (
 export default function HomeQuickActions({
   onSend,
   onSwap,
+  onReceive,
   onShield,
   onMore,
+  moreLabel = "More",
+  moreIcon = <MoreIcon />,
   hasConnectedApps = false,
   disabledActions = {},
 }: HomeQuickActionsProps) {
   const handlers = {
     send: onSend,
+    receive: onReceive,
     swap: onSwap,
     shield: onShield,
     more: onMore,
   };
   const actions = [
     { id: "send", label: "Send", icon: <HomeSendIcon /> },
+    ...(onReceive ? [{ id: "receive" as const, label: "Receive", icon: <HomeUnshieldIcon /> }] : []),
     { id: "swap", label: "Swap", icon: <SwapIcon /> },
     ...(onShield
       ? [{ id: "shield" as const, label: "Shield", icon: <PrivacyShieldIcon /> }]
       : []),
-    { id: "more", label: "More", icon: <MoreIcon /> },
+    { id: "more", label: moreLabel, icon: moreIcon },
   ] as const;
 
   return (

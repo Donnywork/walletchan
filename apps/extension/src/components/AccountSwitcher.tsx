@@ -1,11 +1,12 @@
 import { memo, useCallback, useRef, useState } from "react";
 import { ChevronRightIcon } from "@chakra-ui/icons";
-import { Button, Flex, HStack, Icon, IconButton, Text, VStack } from "@chakra-ui/react";
+import { Button, Flex, HStack, Text, VStack } from "@chakra-ui/react";
 
 import type { Account } from "@/chrome/types";
 import AccountExplorerMenu from "@/components/AccountExplorerMenu";
 import { AccountAvatar } from "@/components/AccountIdentity";
 import AccountPickerScreen from "@/components/AccountPicker/AccountPickerScreen";
+import { AddressQrButton } from "@/components/shared/AddressQrButton";
 import { CopyButton } from "@/components/CopyButton";
 import { FullScreenPickerLayer } from "@/components/FullScreenPickerLayer";
 import MiddleTruncatedAddress from "@/components/MiddleTruncatedAddress";
@@ -26,18 +27,6 @@ interface AccountSwitcherProps {
   onPickerOpenChange?: (isOpen: boolean) => void;
   onAccountsReordered?: (accounts: Account[]) => void;
 }
-
-const QrCodeIcon = () => (
-  <Icon viewBox="0 0 24 24" boxSize="14px" aria-hidden="true">
-    <path
-      d="M3 3h6v6H3V3Zm12 0h6v6h-6V3ZM3 15h6v6H3v-6Zm12 0h2v2h-2v-2Zm4 0h2v2h-2v-2Zm-4 4h2v2h-2v-2Zm4 0h2v2h-2v-2Z"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinejoin="round"
-    />
-  </Icon>
-);
 
 function AccountSwitcher({
   accounts,
@@ -129,19 +118,7 @@ function AccountSwitcher({
                   <MiddleTruncatedAddress address={activeAccount.address} />
                 </Flex>
                 {onShowQr && (
-                  <IconButton
-                    aria-label="Show active address QR code"
-                    icon={<QrCodeIcon />}
-                    size="xs"
-                    minW="24px"
-                    w="24px"
-                    h="24px"
-                    variant="ghost"
-                    pointerEvents="auto"
-                    color="fg.secondary"
-                    onClick={onShowQr}
-                    _hover={{ color: "accent.highlight", bg: "surface.raisedHover" }}
-                  />
+                  <AddressQrButton onClick={onShowQr} />
                 )}
                 <Flex pointerEvents="auto" flexShrink={0}>
                   <CopyButton value={activeAccount.address} label="Copy active address" />

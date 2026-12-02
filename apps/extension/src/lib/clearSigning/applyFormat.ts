@@ -562,7 +562,7 @@ function toRenderedValue(
     default: {
       const text = stringifyValue(raw);
       // If the value happens to be a 0x-address, render it as an address for UX.
-      if (typeof raw === "string" && /^0x[0-9a-fA-F]{40}$/.test(raw)) {
+      if (params.resolveAddress !== false && typeof raw === "string" && /^0x[0-9a-fA-F]{40}$/.test(raw)) {
         return { kind: "address", address: raw };
       }
       return { kind: "raw", text };

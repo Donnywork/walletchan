@@ -79,6 +79,8 @@ export interface ImpersonatorAccount extends BaseAccount {
  */
 export interface LocalVaultAccount extends BaseAccount {
   type: "localVault";
+  /** User opted this one-time address into the dapp account picker. */
+  stealthParentId?: string;
 }
 
 /**

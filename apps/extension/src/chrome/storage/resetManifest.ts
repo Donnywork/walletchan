@@ -11,6 +11,7 @@ export const WALLET_LOCAL_STORAGE_KEYS = [
   "mnemonicVault",
   "privacyVault",
   "privacyRecoveryBackup",
+  "stealthV1",
   "accounts",
   "tabAccounts",
   "ledgerDevices",

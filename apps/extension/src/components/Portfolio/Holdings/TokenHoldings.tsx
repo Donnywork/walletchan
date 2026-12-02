@@ -143,6 +143,7 @@ function TokenHoldings({
 
   useEffect(() => {
     onStateChange?.({
+      tokens: state.tokens,
       totalValueUsd: state.totalValueUsd,
       loading: state.loading,
       hideValue: state.hideValue,
@@ -156,6 +157,7 @@ function TokenHoldings({
       chainTotals: viewModel.chainTotals,
     });
   }, [
+    state.tokens,
     state.totalValueUsd,
     state.loading,
     state.hideValue,
