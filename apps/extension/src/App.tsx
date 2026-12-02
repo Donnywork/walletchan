@@ -68,7 +68,8 @@ import type {
   BankrConfigDraft,
 } from "@/components/AccountSettings";
 import PendingTxBanner from "@/components/PendingTxBanner";
-import { AccountPortfolio as PortfolioTabs, HomeStealthDialog } from "@/components/Stealth/AccountPortfolio";
+import { AccountPortfolio as PortfolioTabs } from "@/components/Stealth/AccountPortfolio";
+import { StealthDialog } from "@/components/Stealth/StealthDialog";
 import { useNetworks } from "@/contexts/NetworksContext";
 import { hasEncryptedApiKey } from "@/chrome/crypto";
 import { PendingTxRequest } from "@/chrome/requests/pendingTxStorage";
@@ -3559,7 +3560,7 @@ function App() {
               />
             )}
             {activeAccount?.type === "localVault" && stealthView?.owner === activeAccount.id && (
-              <HomeStealthDialog key={activeAccount.id} account={activeAccount} ownAddresses={accounts.map(a => a.address)} initialAddress={stealthView.address} onClose={() => setStealthView(null)} />
+              <StealthDialog key={activeAccount.id} account={activeAccount} ownAddresses={accounts.map(a => a.address)} initialAddress={stealthView.address} onClose={() => setStealthView(null)} />
             )}
             {walletHomeMode === "private" && (
               <PrivatePortfolioHome

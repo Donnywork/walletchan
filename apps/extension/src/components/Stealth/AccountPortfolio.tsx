@@ -1,30 +1,21 @@
 import { Box, Button, HStack, Image, Text, VStack } from "@chakra-ui/react";
 import { ChevronRightIcon } from "@chakra-ui/icons";
 import { blo } from "blo";
-import { lazy, Suspense } from "react";
 import { formatTokenAmountFromBase } from "@/lib/tokenFormatUtils";
 import PortfolioTabs, { type PortfolioTabsProps } from "@/components/PortfolioTabs";
 import type { Account, LocalVaultAccount } from "@/chrome/types";
-import type { StealthDialog } from "./StealthDialog";
-import type { ComponentProps } from "react";
+import { StealthDialog } from "./StealthDialog";
 import { useStealthWallet } from "./useStealthWallet";
 import { accountBalances } from "./accountBalances";
 import { AddressActivity } from "./AddressActivity";
 import { assetLabel, displayAmount } from "./model";
-const Dialog = lazy(() => import("./StealthDialog").then((m) => ({ default: m.StealthDialog })));
-export function HomeStealthDialog(props: ComponentProps<typeof StealthDialog>) {
-  return (
-    <Suspense fallback={null}>
-      <Dialog {...props} />
-    </Suspense>
-  );
-}
+
 type HomeProps = PortfolioTabsProps & { openAddress: (child: string) => void };
 export function AccountPortfolio({ owner, ...props }: HomeProps & { owner: Account | null }) {
   if (owner?.type === "localVault" && owner.stealthParentId) {
     const parent = props.accounts?.find((a) => a.id === owner.stealthParentId && a.type === "localVault");
     return parent ? (
-      <HomeStealthDialog
+      <StealthDialog
         key={owner.id}
         account={parent}
         ownAddresses={props.accounts?.map((a) => a.address) ?? []}

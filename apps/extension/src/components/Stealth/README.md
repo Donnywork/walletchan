@@ -3,7 +3,7 @@
 Transfer switches to its **Send privately** screen for LocalVault, private-key and seed senders. It uses the same SendForm layout, token picker and input controls as public Send. Recipient lookup runs as the user types. A pasted stealth
 meta-address opens that mode directly. `RegistryOffer` asks the
 trusted background for a registered Sepolia recipient after typing settles.
-The LocalVault account home provides Receive directly. Send offers a Sepolia switch for LocalVault. Each ordered step uses a copy-paste request and waits for the previous receipt.
+The wallet loads the stealth dialog with the home screen so opening Receive or a saved address does not fetch a versioned dialog chunk after an extension rebuild. The LocalVault account home provides Receive directly. Send offers a Sepolia switch for LocalVault. Each ordered step uses a copy-paste request and waits for the previous receipt.
 
 `useStealthWallet` sends account-scoped commands to the wallet-only router and
 refreshes the account view when the saved payment changes. Changes to the network, scan checkpoints,

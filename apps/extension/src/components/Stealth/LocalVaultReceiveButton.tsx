@@ -1,8 +1,8 @@
 import { Button, Text } from "@chakra-ui/react";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
+import { getAccountById } from "@/chrome/accounts/repository";
 import type { LocalVaultAccount } from "@/chrome/types";
-
-const StealthDialog = lazy(() => import("./StealthDialog").then((m) => ({ default: m.StealthDialog })));
+import { StealthDialog } from "./StealthDialog";
 
 export function LocalVaultReceiveButton({ account }: { account: LocalVaultAccount }) {
   const [owner, setOwner] = useState<LocalVaultAccount | null>(null);
@@ -13,7 +13,6 @@ export function LocalVaultReceiveButton({ account }: { account: LocalVaultAccoun
       return;
     }
     try {
-      const { getAccountById } = await import("@/chrome/accounts/repository");
       const parent = await getAccountById(account.stealthParentId);
       if (parent?.type !== "localVault") throw new Error("Owning account unavailable");
       setOwner(parent);
@@ -28,15 +27,13 @@ export function LocalVaultReceiveButton({ account }: { account: LocalVaultAccoun
       </Button>
       {error && <Text role="alert">{error}</Text>}
       {owner && (
-        <Suspense fallback={null}>
-          <StealthDialog
-            key={account.id}
-            account={owner}
-            initialAddress={account.stealthParentId ? account.address : undefined}
-            ownAddresses={[account.address]}
-            onClose={() => setOwner(null)}
-          />
-        </Suspense>
+        <StealthDialog
+          key={account.id}
+          account={owner}
+          initialAddress={account.stealthParentId ? account.address : undefined}
+          ownAddresses={[account.address]}
+          onClose={() => setOwner(null)}
+        />
       )}
     </>
   );
