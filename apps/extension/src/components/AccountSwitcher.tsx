@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRightIcon } from "@chakra-ui/icons";
 import { Button, Flex, HStack, Text, VStack } from "@chakra-ui/react";
 
@@ -45,7 +45,11 @@ function AccountSwitcher({
   const [uncontrolledPickerOpen, setUncontrolledPickerOpen] = useState(false);
   const isPickerOpen = controlledPickerOpen ?? uncontrolledPickerOpen;
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const { getDisplayName, getEnsAvatar } = useAccountIdentityLabels(accounts);
+  const restoreFocusRef = useRef(false);
+  const { getDisplayName, getEnsAvatar } = useAccountIdentityLabels(accounts, 1, {
+    resolveAddresses: activeAccount ? [activeAccount.address] : [],
+    priorityAddress: activeAccount?.address,
+  });
 
   const setPickerOpen = useCallback(
     (isOpen: boolean) => {
@@ -56,9 +60,17 @@ function AccountSwitcher({
   );
 
   const closePicker = useCallback((restoreFocus = true) => {
+    restoreFocusRef.current = restoreFocus;
     setPickerOpen(false);
-    if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus());
   }, [setPickerOpen]);
+
+  useEffect(() => {
+    if (isPickerOpen || !restoreFocusRef.current) return;
+    restoreFocusRef.current = false;
+    // Wait for the picker to unmount and release inert before restoring focus.
+    const frame = requestAnimationFrame(() => triggerRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [isPickerOpen]);
 
   const selectAccount = (account: Account) => {
     onAccountSelect(account);
@@ -123,7 +135,8 @@ function AccountSwitcher({
                 <Flex pointerEvents="auto" flexShrink={0}>
                   <CopyButton value={activeAccount.address} label="Copy active address" />
                 </Flex>
-                <AccountExplorerMenu address={activeAccount.address} chains={explorerChains} />
+                <AccountExplorerMenu address={activeAccount.address} chains={explorerChains}
+                  boundChainId={activeAccount.type === "safeBunker" ? activeAccount.chainId : undefined} />
               </HStack>
             </VStack>
             <ChevronRightIcon boxSize={5} color="fg.muted" flexShrink={0} />

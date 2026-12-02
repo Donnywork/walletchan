@@ -1,3 +1,4 @@
+import { RecipientChainNotice } from "./RecipientChainNotice";
 import { Button, VStack } from "@chakra-ui/react";
 import { WarningTwoIcon } from "@chakra-ui/icons";
 import { lazy, memo, Suspense, useCallback, useMemo, useState } from "react";
@@ -68,8 +69,10 @@ function TokenTransfer({
     accounts,
     fromAddress,
     chainId: catalog.selectedChainId,
+    allowInteroperableNames: true,
   });
   const preparation = useTransferPreparation({
+    accountType,
     token: catalog.selectedToken,
     fromAddress,
     recipient: recipientState.recipient,
@@ -83,13 +86,15 @@ function TokenTransfer({
     chainId: catalog.selectedChainId,
   });
 
-  const allChains = useMemo(() => {
-    const visibleChainIds = getVisibleChains(networksInfo).map((chain) => chain.chainId);
-    return [
-      catalog.selectedChainId,
-      ...visibleChainIds.filter((candidate) => candidate !== catalog.selectedChainId),
-    ];
-  }, [catalog.selectedChainId, networksInfo]);
+  const eligibleChainIds = useMemo(() => new Set(
+    getVisibleChains(networksInfo, accountType, chainId)
+      .filter((chain) => !selectableChainIds || selectableChainIds.has(chain.chainId))
+      .map((chain) => chain.chainId),
+  ), [networksInfo, accountType, chainId, selectableChainIds]);
+  const allChains = useMemo(() => [
+    catalog.selectedChainId,
+    ...[...eligibleChainIds].filter((candidate) => candidate !== catalog.selectedChainId),
+  ], [catalog.selectedChainId, eligibleChainIds]);
 
   const getChainName = useCallback(
     (candidateChainId: number) =>
@@ -110,7 +115,7 @@ function TokenTransfer({
         nativeSymbol: getNativeSymbol(candidateChainId),
         balanceUsd: catalog.chainBalances.get(candidateChainId) ?? 0,
         isFunded: catalog.fundedChainIds.has(candidateChainId),
-        isSelectable: !selectableChainIds || selectableChainIds.has(candidateChainId),
+        isSelectable: eligibleChainIds.has(candidateChainId),
       })),
     [
       allChains,
@@ -118,7 +123,7 @@ function TokenTransfer({
       catalog.fundedChainIds,
       getChainName,
       getNativeSymbol,
-      selectableChainIds,
+      eligibleChainIds,
     ],
   );
   const chainEnvironmentLabel = getChainEnvironmentLabel(catalog.selectedChainId, chainName);
@@ -139,12 +144,14 @@ function TokenTransfer({
     accountType,
     resolvedAddress: recipientState.resolvedAddress,
     tokenAmount: preparation.tokenAmount,
+    isMaxSelected: preparation.isMaxSelected,
     chainName,
     isNativeToken: preparation.isNativeToken,
     trimmedHexData: preparation.trimmedHexData,
     isContractDeployment: preparation.isContractDeployment,
     sponsored,
-    recipientSafetyPasses: preparation.isContractDeployment || recipientSafety.canProceed,
+    recipientSafetyPasses: recipientState.matchesNetwork && (preparation.isContractDeployment || recipientSafety.canProceed),
+    expectedRecipientChainId: recipientState.expectedChainId,
     onTransferInitiated,
   });
   const isBusy = submission.isSubmitting || sponsored.isCheckingStatus;
@@ -158,11 +165,13 @@ function TokenTransfer({
       (!recipientState.isRecipientContract || recipientState.acknowledgeContract);
   const canSubmit = Boolean(
     catalog.selectedToken &&
-    (!selectableChainIds || selectableChainIds.has(catalog.selectedChainId)) &&
-    recipientGatesPass &&
-    preparation.isAmountValid() &&
-    !isBusy &&
-    preparation.isHexDataValid,
+      catalog.selectedToken.chainId === catalog.selectedChainId &&
+      recipientState.matchesNetwork &&
+      eligibleChainIds.has(catalog.selectedChainId) &&
+      recipientGatesPass &&
+      preparation.isAmountValid() &&
+      !isBusy &&
+      preparation.isHexDataValid,
   );
 
   const decodeCalldataDisabledReason = (() => {
@@ -234,7 +243,7 @@ function TokenTransfer({
         getNativeSymbol={getNativeSymbol}
         chainBalances={catalog.chainBalances}
         fundedChainIds={catalog.fundedChainIds}
-        selectableChainIds={selectableChainIds}
+        selectableChainIds={eligibleChainIds}
         onSelect={handleChainChange}
         onBack={() => setIsNetworkPickerOpen(false)}
       />
@@ -343,7 +352,16 @@ function TokenTransfer({
               Boolean(recipientSafety.match) && recipientState.isValid && !recipientState.isResolving
             }
           />
-          {stealthAccount && (
+          {recipientState.networkMismatch && recipientState.expectedChainId !== null && (
+            <RecipientChainNotice
+              expectedChainId={recipientState.expectedChainId}
+              networksInfo={networksInfo}
+              selectableChainIds={eligibleChainIds}
+              isDisabled={isBusy}
+              onSwitch={handleChainChange}
+            />
+          )}
+          {stealthAccount && !recipientState.isChainQualified && (
             <RegistryOffer
               accountId={stealthAccount.id}
               recipient={recipientState.recipient}
@@ -351,7 +369,7 @@ function TokenTransfer({
               open={openPrivate}
             />
           )}
-          {stealthAccount && (
+          {stealthAccount && !recipientState.isChainQualified && (
             <Button
               alignSelf="flex-start"
               mt={2}
@@ -363,7 +381,8 @@ function TokenTransfer({
             </Button>
           )}
           <EnsRecipientHistoryNotice
-            recipient={recipientState.recipient}
+            recipient={recipientState.interoperableName?.isEnsName
+              ? recipientState.interoperableName.addressOrName : recipientState.recipient}
             address={
               recipientState.isValid && !recipientState.isResolving
                 ? recipientState.resolvedAddress

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { createServer, type Plugin } from "vite";
@@ -82,53 +83,69 @@ function harnessPlugin(): Plugin {
   };
 }
 
-test("cached RPC-only balances survive reopening, revalidation and failed reads until a verified zero", { timeout: 30_000 }, async () => {
-  const server = await createServer({
+test("cached RPC-only balances survive reopening, revalidation and failed reads until a verified zero", { timeout: 60_000 }, async (t) => {
+  const cacheDir = await mkdtemp(path.join(APP_DIR, "node_modules/.portfolio-test-"));
+  let server: Awaited<ReturnType<typeof createServer>> | undefined;
+  let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  t.after(async () => {
+    try {
+      await browser?.close();
+    } finally {
+      try {
+        await server?.close();
+      } finally {
+        await rm(cacheDir, { recursive: true, force: true });
+      }
+    }
+  });
+  server = await createServer({
     root: APP_DIR,
-    configFile: path.join(APP_DIR, "vite.config.preview.ts"),
+    cacheDir,
+    optimizeDeps: { noDiscovery: true, include: ["react", "react-dom/client", "viem/chains"] },
+    configFile: false,
+    resolve: { alias: { "@": path.join(APP_DIR, "src") } },
     plugins: [harnessPlugin()],
     server: { host: "127.0.0.1", port: 0, hmr: false },
   });
   await server.listen();
-  const browser = await chromium.launch({ headless: true });
-  try {
-    const address = server.httpServer!.address();
-    assert.ok(address && typeof address !== "string");
-    const page = await browser.newPage();
-    const errors: string[] = [];
-    page.on("pageerror", error => errors.push(error.message));
-    page.setDefaultTimeout(5_000);
-    for (let reopen = 0; reopen < 2; reopen++) {
-      await page.goto(`http://127.0.0.1:${address.port}/cached-rpc-refresh`);
-      await page.waitForFunction(() => typeof (window as any).finishRpc === "function");
-      assert.deepEqual(errors, []);
-      assert.equal(await page.locator("#balances").textContent(), '["0.25","2"]');
-      assert.ok((await page.evaluate(() => (window as any).renders)).every(
-        (balances: string[]) => balances.length === 2,
-      ), "no intermediate render may discard cached RPC-only holdings");
+  // Finish the static graph/optimizer before assertions; a cold Vite reload
+  // must not replace the browser context halfway through a balance refresh.
+  await server.transformRequest("/cached-rpc-harness.js");
+  await server.waitForRequestsIdle();
+  browser = await chromium.launch({ headless: true });
+  const address = server.httpServer!.address();
+  assert.ok(address && typeof address !== "string");
+  const page = await browser.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.setDefaultTimeout(15_000);
+  for (let reopen = 0; reopen < 2; reopen++) {
+    await page.goto(`http://127.0.0.1:${address.port}/cached-rpc-refresh`);
+    await page.waitForFunction(() => typeof (window as any).finishRpc === "function").catch(error => { assert.deepEqual(errors, []); throw error; });
+    assert.deepEqual(errors, []);
+    assert.equal(await page.locator("#balances").textContent(), '["0.25","2"]');
+    assert.ok((await page.evaluate(() => (window as any).renders)).every(
+      (balances: string[]) => balances.length === 2,
+    ), "no intermediate render may discard cached RPC-only holdings");
 
-      for (const mode of ["success", "failed", "zero"]) {
-        if (mode !== "success") {
-          await page.evaluate(async () => {
-            (window as any).finishRpc = undefined;
-            (window as any).saved = undefined;
-            await (window as any).refresh();
-          });
-          await page.waitForFunction(() => typeof (window as any).finishRpc === "function");
-          assert.equal(await page.locator("#balances").textContent(), '["0.25","2"]');
-        }
-        await page.evaluate(mode => (window as any).finishRpc(mode), mode);
-        await page.waitForFunction(() => Boolean((window as any).saved));
-        if (mode === "zero") {
-          await page.waitForFunction(() => document.querySelector("#balances")?.textContent === "[]");
-        } else {
-          assert.equal(await page.locator("#balances").textContent(), '["0.25","2"]');
-          assert.equal(await page.evaluate(() => (window as any).saved.tokens.length), 2);
-        }
+    for (const mode of ["success", "failed", "zero"]) {
+      if (mode !== "success") {
+        await page.evaluate(async () => {
+          (window as any).finishRpc = undefined;
+          (window as any).saved = undefined;
+          await (window as any).refresh();
+        });
+        await page.waitForFunction(() => typeof (window as any).finishRpc === "function").catch(error => { assert.deepEqual(errors, []); throw error; });
+        assert.equal(await page.locator("#balances").textContent(), '["0.25","2"]');
+      }
+      await page.evaluate(mode => (window as any).finishRpc(mode), mode);
+      await page.waitForFunction(() => Boolean((window as any).saved));
+      if (mode === "zero") {
+        await page.waitForFunction(() => document.querySelector("#balances")?.textContent === "[]");
+      } else {
+        assert.equal(await page.locator("#balances").textContent(), '["0.25","2"]');
+        assert.equal(await page.evaluate(() => (window as any).saved.tokens.length), 2);
       }
     }
-  } finally {
-    await browser.close();
-    await server.close();
   }
 });

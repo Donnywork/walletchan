@@ -52,10 +52,7 @@ import {
   hasUnresolvedSponsoredTransferIntent,
   withSponsoredTransferOperation,
 } from "../../sponsoredTransfers/intentStorage";
-import {
-  WALLET_SECRET_OPERATION_LOCK_KEY,
-  withStorageLock,
-} from "../../storageLock";
+import { WALLET_SECRET_OPERATION_LOCK_KEY, withStorageLock } from "../../storageLock";
 import { isTrustedWalletUiSender } from "../../trustedWalletUiSender";
 import {
   handleAddPrivateKeyAccount,
@@ -74,6 +71,7 @@ import { createBackgroundAccountManagementMessageRouter } from "../accountManage
 import { createBackgroundDappPermissionMessageRouter } from "../dappPermissionRouter";
 import { createBackgroundSecretManagementMessageRouter } from "../secretManagementRouter";
 import { createBackgroundWalletConnectSessionMessageRouter } from "../walletConnectSessionRouter";
+import { routeBackgroundSafeBunkerMessage } from "../safeBunkerRouter";
 import { createBackgroundSafeAccountMessageRouter } from "../safeAccountRouter";
 import { routeBackgroundSafeProposalMessage } from "../safeProposalRouter";
 import type { PendingResolutionComposition } from "./pendingResolution";
@@ -99,6 +97,7 @@ import { handleConfirmTrezorSignatureRequest } from "../../trezor/signatureConfi
 import { clearTxHistoryForAddresses } from "../../txHistoryStorage";
 import { assertPrivacyAccountRemovalSafe } from "../../privacy/accountSafety";
 import { getDappConnectionReputation } from "../../dapp/reputationClient";
+import { getDappConnectionFavicon } from "../../dapp/connectionFavicon";
 
 export function composeAccountRoutes(pending: PendingResolutionComposition) {
   const routeBackgroundSafeAccountMessage =
@@ -111,6 +110,7 @@ export function composeAccountRoutes(pending: PendingResolutionComposition) {
       handleGetDappConnectionContext,
       getPendingDappConnectionRequests,
       getDappConnectionReputation,
+      getDappConnectionFavicon,
       handleConfirmDappConnection,
       handleRejectDappConnection,
       handleRevokeDappPermission,
@@ -185,27 +185,27 @@ export function composeAccountRoutes(pending: PendingResolutionComposition) {
     handleGetTrezorDevices,
   });
 
-  const routeBackgroundSecretManagementMessage =
-    createBackgroundSecretManagementMessageRouter({
-      isTrustedWalletUiSender,
-      generateNewMnemonic,
-      handleRevealSeedPhrase,
-      handleRevealPrivateKey,
-      runPendingRequestResolution: pending.runPendingRequestResolution,
-      pendingResolutionConflict: pending.pendingResolutionConflict,
-      getPendingSignatureRequestById,
-      getAccountById,
-      handleConfirmSignatureRequestBankr,
-      handleConfirmSignatureRequest,
-      handleConfirmLedgerSignatureRequest,
-      handleConfirmTrezorSignatureRequest,
-      readLocalStorage: (key) => chrome.storage.local.get(key),
-      writeResultToStorage,
-      handleConfirmErc7715PermissionRequest,
-      handleRejectErc7715PermissionRequest,
-    });
+  const routeBackgroundSecretManagementMessage = createBackgroundSecretManagementMessageRouter({
+    isTrustedWalletUiSender,
+    generateNewMnemonic,
+    handleRevealSeedPhrase,
+    handleRevealPrivateKey,
+    runPendingRequestResolution: pending.runPendingRequestResolution,
+    pendingResolutionConflict: pending.pendingResolutionConflict,
+    getPendingSignatureRequestById,
+    getAccountById,
+    handleConfirmSignatureRequestBankr,
+    handleConfirmSignatureRequest,
+    handleConfirmLedgerSignatureRequest,
+    handleConfirmTrezorSignatureRequest,
+    readLocalStorage: (key) => chrome.storage.local.get(key),
+    writeResultToStorage,
+    handleConfirmErc7715PermissionRequest,
+    handleRejectErc7715PermissionRequest,
+  });
 
   return {
+    routeBackgroundSafeBunkerMessage,
     routeBackgroundSafeAccountMessage,
     routeBackgroundSafeProposalMessage,
     routeBackgroundDappPermissionMessage,

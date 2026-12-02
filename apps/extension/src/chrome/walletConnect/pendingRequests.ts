@@ -1,3 +1,5 @@
+import { enqueueBunkerRequest } from "../safeBunker/inbox";
+import { normalizeBunkerIngressTransaction } from "../safeBunker/ingress";
 import { assertSupportedSignatureMethod } from "./signatureMethodPolicy";
 /** Creates account-pinned local confirmation prompts for WalletConnect. */
 
@@ -29,6 +31,7 @@ import { createReviewedSafeProposal } from "../safe/proposalLifecycle";
 import { requireSafeFeature } from "../safe/featurePolicy";
 import { validateExternalSignatureTypedData } from "../signatures/externalTypedData";
 import { normalizeDappTransaction } from "../provider/dappTransaction";
+import { formatEip712ValidationError } from "../signatures/eip712/diagnostics";
 
 export async function createPendingTransactionRequest(
   kit: WalletKitLike,
@@ -80,6 +83,13 @@ export async function createPendingTransactionRequest(
       : {}),
   };
 
+  if (account.type === "safeBunker") {
+    await withWalletConnectPendingRoute({ id: txId, kind: "transaction", topic: args.topic, requestId: args.id,
+      method: "eth_sendTransaction", timestamp: Date.now() }, () => enqueueBunkerRequest({ id: txId, accountId: account.id, chainId,
+      calls: normalizeBunkerIngressTransaction(account, { ...rawTx, chainId }), routes: [{ kind: "walletConnect", origin: peer.url || peer.name,
+        requestId: txId, topic: args.topic, remoteId: args.id }] }), remoteClaimId);
+    await openExtensionPopup().catch(() => undefined); return;
+  }
   if (account.type === "safe") {
     requireSafeFeature("walletConnect");
     requireSafeFeature("sendProposal");
@@ -141,10 +151,7 @@ export async function createPendingTransactionRequest(
     .sendMessage({ type: "newPendingTxRequest", txRequest: pendingRequest })
     .catch(() => {});
   await openExtensionPopup().catch((error) => {
-    console.warn(
-      "[WalletConnect] Failed to open transaction confirmation",
-      error,
-    );
+    console.warn("[WalletConnect] Failed to open transaction confirmation", error);
   });
 }
 
@@ -159,16 +166,16 @@ export async function createPendingSignatureRequest(
   assertSupportedSignatureMethod(method);
 
   const params = [...requestParams];
-  if (
-    method === "eth_signTypedData_v3" ||
-    method === "eth_signTypedData_v4"
-  ) {
+  if (method === "eth_signTypedData_v3" || method === "eth_signTypedData_v4") {
     const validation = validateEIP712TypedData(method, params[1]);
     if (!validation.valid) {
       throw new Error(
         validation.error === RAW_ERC7710_DELEGATION_SIGNATURE_ERROR
           ? RAW_ERC7710_DELEGATION_SIGNATURE_ERROR
-          : "Data must conform to EIP-712 schema",
+          : formatEip712ValidationError(
+              validation.error, method, params[1],
+              getSessionMetadata(kit.getActiveSessions()?.[args.topic]).url,
+            ),
       );
     }
     if (validation.sanitized) params[1] = validation.sanitized;
@@ -225,9 +232,6 @@ export async function createPendingSignatureRequest(
     })
     .catch(() => {});
   await openExtensionPopup().catch((error) => {
-    console.warn(
-      "[WalletConnect] Failed to open signature confirmation",
-      error,
-    );
+    console.warn("[WalletConnect] Failed to open signature confirmation", error);
   });
 }

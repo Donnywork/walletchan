@@ -46,6 +46,7 @@ export function RecipientSection({
     isResolving,
     isLoadingExtras,
     isValid,
+    networkMismatch,
     resolvedAddress,
     resolvedName,
     error,
@@ -185,7 +186,7 @@ export function RecipientSection({
             _focusVisible: { bg: "status.warning.tint", borderColor: "status.warning.emphasis",
               boxShadow: "0 0 0 1px var(--chakra-colors-status-warning-emphasis)" },
           } : undefined}
-          isInvalid={Boolean(recipient) && !isResolving && !isValid}
+          isInvalid={Boolean(recipient) && !isResolving && !isValid && !networkMismatch}
           role="combobox"
           aria-label="Recipient address, name service, wallet, or contact"
           aria-autocomplete="list"
@@ -266,7 +267,7 @@ export function RecipientSection({
         )}
       </Box>
       {unsupportedStealth && <Text role="alert" fontSize="xs" color="status.warning.fg">Choose a LocalVault, private-key or seed-phrase account to send a stealth payment.</Text>}
-      {recipient && !isResolving && !isValid && (
+      {recipient && !isResolving && !isValid && !networkMismatch && (
         <Text fontSize="xs" color="chart.negative" fontWeight="700" mt={1}>
           {error || "Invalid address or name"}
         </Text>

@@ -1,8 +1,5 @@
 # WalletChan
 
-<!-- Staged for the v4 release. Do not publish before the final v4 package and
-public links are verified. -->
-
 <p align="center">
   <strong>Sign smarter. Move faster.</strong>
 </p>
@@ -42,11 +39,13 @@ response back to send. See the [fork's account guide](apps/docs/src/pages/accoun
 ### Use the right account for the job
 
 - Connect Ledger accounts through Chromium WebHID or Trezor accounts through
-  the official Trezor Connect popup, then approve transactions and messages on
+  Trezor Suite Web or Suite Desktop, then approve transactions and messages on
   the device.
 - Discover or import existing Safe multisigs, review their configuration,
   propose transactions, collect approvals, and execute at quorum.
-- Add private-key, seed-phrase, view-only, and Bankr API accounts.
+- Create or restore Safe Bunkers from a shared source phrase, with a stable
+  address per network and owner rotation during successful transactions.
+- Add private-key, seed-phrase, view-only, and optional Bankr API accounts.
 - Assign accounts and networks to connected dapps without repeatedly changing one
   global wallet context.
 
@@ -58,6 +57,8 @@ response back to send. See the [fork's account guide](apps/docs/src/pages/accoun
 - Preview simulated asset changes.
 - Decode calldata and supported clear-signing descriptors.
 - Inspect signature domains, messages, and technical details.
+- Revisit recorded signed content in Activity and export local transactions and
+  messages by account and date.
 - Batch compatible approvals and actions into fewer confirmations.
 
 ![WalletChan transaction review showing the requesting app, simulated asset changes, signer, and gas details](.github/screenshots/readme/03-review.png)
@@ -78,7 +79,7 @@ Public recovery can link the original deposit and exit.
 
 Eligible accounts and requests can pay network fees with supported ERC-20 tokens,
 including USDC on supported chains. Availability depends on the account, chain,
-token, request, and transaction. Ledger accounts use native gas.
+token, request, and transaction. Ledger and Trezor accounts use native gas.
 
 ![WalletChan transaction review with the network-fee payment control beside the request details](.github/screenshots/readme/05-fees.png)
 
@@ -101,9 +102,6 @@ token, request, and transaction. Ledger accounts use native gas.
 - User-invoked features still connect to blockchain RPCs and required service
   providers.
 - The extension and its build system are open source.
-
-<!-- Before publishing the v4 README, reconcile PRIVACY_POLICY.md with the
-expanded v4 provider and data-flow inventory. -->
 
 ## Install
 

@@ -1,14 +1,16 @@
+import { useVisibleIdentityAddresses } from "@/hooks/useVisibleIdentityAddresses";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AddIcon, ExternalLinkIcon, SettingsIcon } from "@chakra-ui/icons";
 import { Flex, IconButton, Text } from "@chakra-ui/react";
 
 import type { Account } from "@/chrome/types";
+import { useNetworks } from "@/contexts/NetworksContext";
 import { AccountPickerRow } from "@/components/AccountPickerRow";
 import { CopyButton } from "@/components/CopyButton";
 import SortableAccountPickerRows, {
   type SortableRenderState,
 } from "@/components/SortableAccountPickerRows";
-import { getDefaultAccountExplorerUrl } from "@/components/accountExplorerUtils";
+import { getAccountExplorerUrl } from "@/components/accountExplorerUtils";
 import { getWalletTypeLabel } from "@/components/accountIdentityLabels";
 import {
   FullScreenPicker,
@@ -49,10 +51,12 @@ export default function AccountPickerScreen({
   onAccountsReordered,
   mode = "select",
 }: AccountPickerScreenProps) {
+  const { networksInfo } = useNetworks();
   const [query, setQuery] = useState("");
   const [reorderError, setReorderError] = useState<string | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const activeAccountRowRef = useRef<HTMLElement | null>(null);
+  const visibleAddresses = useVisibleIdentityAddresses(pickerRef);
   const seedGroupMap = useSeedGroupMap(accounts);
   const {
     identities,
@@ -60,7 +64,9 @@ export default function AccountPickerScreen({
     getDisplayName,
     getEnsAvatar,
     getSecondaryIdentity,
-  } = useAccountIdentityLabels(accounts);
+  } = useAccountIdentityLabels(accounts, 1, {
+    resolveAddresses: visibleAddresses, priorityAddress: activeAccount?.address,
+  });
 
   const normalizedQuery = query.trim().toLowerCase();
   const filteredAccounts = useMemo(() => {
@@ -129,7 +135,7 @@ export default function AccountPickerScreen({
     sortableState?: SortableRenderState,
   ) => {
     const isActive = account.id === activeAccount?.id;
-    const explorerHref = getDefaultAccountExplorerUrl(account.address);
+    const explorerHref = getAccountExplorerUrl(account, networksInfo);
 
     return (
       <AccountPickerRow

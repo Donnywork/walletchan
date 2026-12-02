@@ -56,19 +56,21 @@ test("home quick actions remain visible for view-only accounts", async () => {
   assert.match(quickActions, /<HomeQuickActions/u);
   assert.match(quickActions, /activeAccount\?\.type !== "safe"/u);
   assert.doesNotMatch(quickActions, /impersonator/u);
+  assert.match(quickActions, /onReceive=\{activeAccount\?\.type === "localVault" \? [^\n]+ : undefined\}/u);
 });
 
-test("public home keeps Receive out of the quick action rail", async () => {
+test("public home offers Receive only when a receive handler is available", async () => {
   const source = await readFile(
     new URL("../../src/components/HomeQuickActions.tsx", import.meta.url),
     "utf8",
   );
 
-  assert.doesNotMatch(source, /onReceive|ReceiveIcon|label: "Receive"/u);
+  assert.match(source, /onReceive \? \[\{ id: "receive"[^\n]+label: "Receive"[^\n]+: \[\]/u);
   assert.match(source, /label: "Send"/u);
   assert.match(source, /label: "Swap"/u);
   assert.match(source, /label: "Shield"/u);
-  assert.match(source, /label: "More"/u);
+  assert.match(source, /moreLabel = "More"/u);
+  assert.match(source, /id: "more", label: moreLabel/u);
 });
 
 test("Send balance slider uses a compact amber rounded-square visual thumb", async () => {
@@ -143,5 +145,8 @@ test("native MAX preparation is shared by every signing wallet type", async () =
   assert.ok(preparationCall);
   assert.match(preparationCall, /fromAddress/u);
   assert.match(preparationCall, /resolvedAddress/u);
-  assert.doesNotMatch(preparationCall, /accountType/u);
+  assert.match(preparationCall, /accountType/u);
+  const preparation = await readFile(new URL("../../src/components/Transfer/hooks/useTransferPreparation.ts", import.meta.url), "utf8");
+  assert.match(preparation, /accountType === "safeBunker" \? token\?\.balance : isNativeToken \? nativeMaxAmount/u);
+  assert.match(preparation, /return effectiveMaxAmount \?\? ""/u);
 });

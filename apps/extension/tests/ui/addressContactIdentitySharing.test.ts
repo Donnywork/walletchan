@@ -15,7 +15,9 @@ test("Address Book and Send share contact identity enrichment and contact-list c
   assert.match(addressBook, /useAddressContactIdentities/u);
   assert.match(addressBook, /AddressContactList/u);
   assert.match(recipientHook, /useAddressContactIdentities/u);
-  assert.match(recipientHook, /const remoteInput = localRecipientIdentity \|\| \/\^st:\/i\.test\(recipient\.trimStart\(\)\) \? "" : recipient/u);
+  assert.match(recipientHook, /const isStealthInput = \/\^st:\/i\.test\(recipient\.trimStart\(\)\)/u);
+  assert.match(recipientHook, /allowInteroperableNames && !isStealthInput/u);
+  assert.match(recipientHook, /localRecipientIdentity \|\| interoperable\.active \|\| isStealthInput \? "" : recipient/u);
   assert.match(recipientHook, /useAddressResolver\(remoteInput, 500, chainId\)/u);
   assert.match(recipientHook, /isResolving: false/u);
   assert.match(recipientPicker, /AddressContactList/u);

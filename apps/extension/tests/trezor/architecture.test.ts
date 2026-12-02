@@ -6,6 +6,11 @@ const extensionRoot = new URL("../../", import.meta.url);
 
 const source = (path: string) => readFile(new URL(path, extensionRoot), "utf8");
 
+test("Firefox rejects prepared Bunker Trezor signing without a transport", async () => {
+  const unavailable = await import("../../src/chrome/trezor/firefoxUnavailable");
+  assert.throws(() => unavailable.signPreparedTrezorTransaction(), /not available in Firefox/);
+});
+
 test("Connect 10 runs only in the background; Ledger retains the offscreen document", async () => {
   const [
     pkg,
@@ -187,7 +192,7 @@ test("Trezor transaction and signature paths recover exact signers before releas
       source("src/chrome/background/transactionExecutionRouter.ts"),
       source("src/chrome/background/secretManagementRouter.ts"),
       source(
-        "src/components/TransactionConfirmation/TransactionConfirmation.tsx",
+        "src/components/TransactionConfirmation/TransactionActionNotice.tsx",
       ),
       source(
         "src/components/SignatureConfirmation/SignatureRequestConfirmation.tsx",

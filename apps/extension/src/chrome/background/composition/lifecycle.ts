@@ -1,3 +1,5 @@
+import { registerIdentityPorts } from "../lifecycle/identityPorts";
+import { startBunkerReconciliation } from "../../safeBunker/reconciliation";
 import { migrateTabAccountStorage } from "../../accounts/tabSelectionRepository";
 /** Chrome listener registration and immediate startup composition. */
 
@@ -70,6 +72,8 @@ import { registerTabAccountLifecycle } from "../lifecycle/tabAccounts";
 import { registerTrustedUiPortLifecycle } from "../lifecycle/trustedUiPorts";
 import { startSafeSync } from "../../safe/sync";
 import { registerPrivacyAspRefreshLifecycle } from "../lifecycle/privacyAspRefresh";
+import { registerReputationRefreshLifecycle } from "../lifecycle/reputationRefresh";
+import { reputationStore } from "../../dapp/reputation/runtime";
 
 export type BackgroundMessageListener = (
   message: any,
@@ -80,10 +84,16 @@ export type BackgroundMessageListener = (
 export function registerBackgroundLifecycle(
   onMessage: BackgroundMessageListener,
 ): void {
+  registerReputationRefreshLifecycle({
+    alarms: chrome.alarms,
+    initialize: () => reputationStore.initialize(),
+    refresh: () => reputationStore.refresh(),
+  });
   void migrateTabAccountStorage().catch((error) =>
     console.warn("[WalletChan] Tab selection migration deferred", error),
   );
   startSafeSync();
+  startBunkerReconciliation();
   registerStorageAuthLockLifecycle({
     storageOnChanged: chrome.storage.onChanged as any,
     autoLockStorageKey: AUTO_LOCK_STORAGE_KEY,
@@ -181,6 +191,8 @@ export function registerBackgroundLifecycle(
     delay: (milliseconds) =>
       new Promise((resolve) => setTimeout(resolve, milliseconds)),
   });
+
+  registerIdentityPorts();
 
   registerTrustedUiPortLifecycle({
     connectEvent: chrome.runtime.onConnect,

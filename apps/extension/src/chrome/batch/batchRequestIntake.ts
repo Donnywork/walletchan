@@ -1,3 +1,5 @@
+import { enqueueBunkerRequest } from "../safeBunker/inbox";
+import { normalizeBunkerIngressBatch } from "../safeBunker/ingress";
 /** ERC-5792 request validation and durable two-record queue commit. */
 import { ALLOWED_CHAIN_IDS } from "../../constants/chainRegistry";
 import { BANKR_SUPPORTED_CHAIN_IDS, CHAIN_NAMES } from "../../constants/networks";
@@ -67,6 +69,13 @@ export async function handleWalletSendCalls(
     const isBankrAccount = account?.type === "bankr";
     const isPKOrSP = account?.type === "privateKey" || account?.type === "seedPhrase";
     const isImpersonator = account?.type === "impersonator";
+    if (account?.type === "safeBunker") {
+      await enqueueBunkerRequest({ id: bundleId, accountId: account.id, chainId,
+        calls: normalizeBunkerIngressBatch(account, params),
+        routes: [{ kind: "batch", origin: senderOrigin ?? origin, requestId: bundleId,
+          ...(walletConnect ? { topic: walletConnect.topic, remoteId: walletConnect.requestId } : { tabId, frameId }) }] });
+      clearProviderRequestSurfaceHint(senderWindowId); openExtensionPopup(senderWindowId); return;
+    }
     const isSafe = account?.type === "safe";
     const supportsBatch =
       !!account &&

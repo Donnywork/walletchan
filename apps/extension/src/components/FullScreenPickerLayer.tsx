@@ -1,5 +1,5 @@
 import { Box, Portal, type BoxProps } from "@chakra-ui/react";
-import { useEffect, type ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 
 interface FullScreenPickerLayerProps extends BoxProps {
   children: ReactNode;
@@ -13,7 +13,8 @@ export function FullScreenPickerLayer({
   children,
   ...rest
 }: FullScreenPickerLayerProps) {
-  useEffect(() => {
+  // Restore the covered tree before picker triggers restore keyboard focus.
+  useLayoutEffect(() => {
     const appRoot =
       document.getElementById("root") ??
       document.getElementById("preview-root");
