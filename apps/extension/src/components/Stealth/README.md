@@ -12,6 +12,7 @@ receives public envelopes, balances, transaction hashes and RPC configuration.
 Address screens provide local copying and user-opened Sepolia explorer links.
 
 - `Network` shares the endpoint editor between Receive and Send. The URL is visible while editing, with a control to hide it. A failed endpoint check appears beside the field.
+- `SepoliaSwitch` keeps the current network, payment network and switch action together. Native ETH uses the shared advanced data editor. The private payment review displays the exact public bytes.
 - `PrivateSendAmount` shares the Send amount slider and MAX button. It reads the sender’s selected asset balance through the configured Sepolia RPC. ETH MAX reserves fees for both the transfer and its announcement.
 - `SendAsset` limits the shared picker to Sepolia ETH, pinned USDC and custom contracts entered in raw units. `SendFees` renders the shared review-only Gas fee popover. Fee and delivery-mode edits replace the unsigned quote while keeping its one-time address.
 - `PaymentReview` uses the shared confirmation screen, outcome card, transaction rows, fee disclosure and fixed action bar. `useSavedPayment` polls and resumes the selected payment. Done dismisses its confirmed receipt and returns to wallet home. Back to edit restores the current form. A reopened unsigned request offers Discard draft.

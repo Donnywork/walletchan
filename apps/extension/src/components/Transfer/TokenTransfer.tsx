@@ -1,7 +1,8 @@
-import { Button, Text, VStack } from "@chakra-ui/react";
+import { Button, VStack } from "@chakra-ui/react";
 import { WarningTwoIcon } from "@chakra-ui/icons";
 import { lazy, memo, Suspense, useCallback, useMemo, useState } from "react";
 import type { PortfolioToken } from "@/chrome/portfolio/api";
+import { SepoliaSwitch } from "@/components/Stealth/SepoliaSwitch";
 import { RegistryOffer } from "@/components/Stealth/RegistryOffer";
 import { FromAccountDisplay } from "@/components/FromAccountDisplay";
 import {
@@ -44,6 +45,11 @@ function TokenTransfer({
   onTransferInitiated,
 }: TokenTransferProps) {
   const [stealthRecipient, setStealthRecipient] = useState<string | null>(null);
+  const [privateSepolia, setPrivateSepolia] = useState(false);
+  const openPrivate = (recipient: string) => {
+    setPrivateSepolia(false);
+    setStealthRecipient(recipient);
+  };
   const stealthAccount = accounts.find(
     (a) =>
       a.type === accountType &&
@@ -188,33 +194,30 @@ function TokenTransfer({
     resetSelectionFields();
   };
 
-  if (stealthAccount?.type === "localVault" && stealthRecipient !== null && catalog.selectedChainId !== 11155111) {
+  if (stealthAccount?.type === "localVault" && stealthRecipient !== null && catalog.selectedChainId !== 11155111 && !privateSepolia) {
     return (
-      <SendForm
-        title="Send stealth payment"
+      <SepoliaSwitch
+        address={fromAddress}
+        chainId={catalog.selectedChainId}
+        chainName={chainName}
         onBack={() => setStealthRecipient(null)}
-        sender={<FromAccountDisplay address={fromAddress} chainId={11155111} />}
-        actions={
-          <StickyActionBar primaryAction={
-            <Button variant="brand" onClick={() => handleChainChange(11155111)}>
-              Switch to Sepolia
-            </Button>
-          } />
-        }
-      >
-        <Text>LocalVault sends stealth payments on Ethereum Sepolia. Switch networks to continue.</Text>
-      </SendForm>
+        onSwitch={() => setPrivateSepolia(true)}
+      />
     );
   }
   if (stealthAccount && stealthRecipient !== null) {
+    const token = catalog.selectedToken;
+    const carryAsset = catalog.selectedChainId === 11155111 ||
+      (token?.contractAddress === "native" && token.symbol === "ETH");
     return (
       <Suspense fallback={null}>
         <PrivateSend
           key={stealthAccount.id}
           account={stealthAccount}
           initialRecipient={stealthRecipient}
-          initialToken={catalog.selectedChainId === 11155111 ? catalog.selectedToken : null}
+          initialToken={carryAsset ? token : null}
           initialAmount={preparation.tokenAmount}
+          initialData={carryAsset && preparation.isNativeToken ? preparation.hexData : ""}
           onBack={() => setStealthRecipient(null)}
           onExit={onBack}
         />
@@ -333,7 +336,7 @@ function TokenTransfer({
           <RecipientSection
             recipientState={recipientState}
             onStealthInput={
-              stealthAccount ? setStealthRecipient : undefined
+              stealthAccount ? openPrivate : undefined
             }
             explorerUrl={explorerUrl}
             hasPoisoningWarning={
@@ -345,7 +348,7 @@ function TokenTransfer({
               accountId={stealthAccount.id}
               recipient={recipientState.recipient}
               chainId={catalog.selectedChainId}
-              open={setStealthRecipient}
+              open={openPrivate}
             />
           )}
           {stealthAccount && (
@@ -354,7 +357,7 @@ function TokenTransfer({
               mt={2}
               size="sm"
               variant="link"
-              onClick={() => setStealthRecipient(recipientState.recipient)}
+              onClick={() => openPrivate(recipientState.recipient)}
             >
               {accountType === "localVault" ? "Send stealth payment" : "Stealth payments on Sepolia"}
             </Button>

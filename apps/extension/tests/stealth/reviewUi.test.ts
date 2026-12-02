@@ -8,6 +8,7 @@ import { PaymentReview } from "../../src/components/Stealth/PaymentReview";
 import { SavedPayment } from "../../src/components/Stealth/SavedPayment";
 import { useSavedPayment } from "../../src/components/Stealth/useSavedPayment";
 import type { PortfolioToken } from "../../src/chrome/portfolio/api";
+import { SepoliaSwitch } from "../../src/components/Stealth/SepoliaSwitch";
 import { PrivateSendScreen } from "../../src/components/Stealth/Send";
 import type { SendPreview } from "../../src/components/Stealth/sendModel";
 import { ThemeProvider } from "../../src/theme";
@@ -116,8 +117,12 @@ test("review puts the exact amount and one-time address before technical details
   const footer = html.slice(html.indexOf("</details>"));
   for (const label of ["Gas fee", "Up to 0.000036652067395008 ETH", "Back to edit", "Confirm payment"])
     assert(footer.includes(label));
+  assert(!html.includes("Public registry"));
   const offline = render(createElement(SavedPayment, { ...props, offline: true }));
   assert(offline.includes("Get LocalVault request"));
+  assert(offline.includes("Refresh gas estimate"));
+  const withData = render(createElement(SavedPayment, { ...props, item: { ...item, transferData: "0xcafe" } }));
+  assert(withData.includes("ETH transaction data") && withData.includes("0xcafe"));
   assert(!offline.includes("Send in one transaction"));
   const reopened = render(createElement(SavedPayment, { ...props, editable: false }));
   assert(reopened.includes("Discard draft") && !reopened.includes("Back to edit"));
@@ -140,6 +145,7 @@ test("private Send keeps fee and delivery controls out of the empty and incomple
         onExit() {},
       }),
     );
+    assert(html.includes("Advanced transaction data"));
     assert(html.includes('aria-label="Percentage of balance to send"'));
     assert(html.includes(">MAX</button>"));
     if (initialAmount) assert(html.includes(`value="${initialAmount}"`));
@@ -284,4 +290,14 @@ test("a mined receipt shows execution and both block heights while the user wait
     assert(html.includes("Check receipt"));
     assert(!html.includes("Retry same signed transaction"));
   }
+});
+
+
+test("off-network private Send keeps both networks and the switch action together", () => {
+  const html = render(createElement(SepoliaSwitch, {
+    address: account, chainId: 1, chainName: "Ethereum", onSwitch() {}, onBack() {},
+  }));
+  assert(html.includes("Current network") && html.includes(">Ethereum<"));
+  assert(html.includes("Payment network") && html.includes(">Ethereum Sepolia<"));
+  assert.match(html, /<button[^>]*>Switch to Sepolia<\/button>/);
 });

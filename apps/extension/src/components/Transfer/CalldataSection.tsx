@@ -15,21 +15,33 @@ import {
   Tooltip,
   useDisclosure,
 } from "@chakra-ui/react";
-import { NativeCalldataDecodeModal } from "@/components/NativeCalldataDecodeModal";
+import { lazy, Suspense } from "react";
+
 import { ActionSheet } from "@/components/ui";
 import { useTheme } from "@/theme";
 import type { TransferPreparation } from "./hooks/useTransferPreparation";
 
+const NativeCalldataDecodeModal = lazy(() =>
+  import("@/components/NativeCalldataDecodeModal").then(m => ({ default: m.NativeCalldataDecodeModal })),
+);
+
 interface CalldataSectionProps {
-  preparation: TransferPreparation;
-  decodeDisabledReason: string | null;
-  fromAddress: string;
-  resolvedAddress: string | null;
-  chainId: number;
+  preparation: Pick<TransferPreparation, "hexData" | "setHexData" | "isHexDataExpanded" |
+    "setIsHexDataExpanded" | "trimmedHexData" | "hexDataIsEmpty" | "isHexDataValid"> &
+    Partial<Pick<TransferPreparation, "hasNativeCalldata" | "isContractDeployment" |
+      "setIsContractDeployment" | "canShowDeployToggle">>;
+  helperText?: string;
+  errorText?: string;
+  decodeDisabledReason?: string | null;
+  fromAddress?: string;
+  resolvedAddress?: string | null;
+  chainId?: number;
 }
 
 export function CalldataSection({
   preparation,
+  helperText = "Bytes appended as tx calldata. Leave blank for a plain transfer.",
+  errorText = "Must be a 0x-prefixed hex string with an even number of hex chars.",
   decodeDisabledReason,
   fromAddress,
   resolvedAddress,
@@ -97,7 +109,7 @@ export function CalldataSection({
               </Text>
             )}
           </HStack>
-          {isHexDataExpanded &&
+          {isHexDataExpanded && chainId !== undefined &&
             (canShowDeployToggle || !isContractDeployment) &&
             (canShowDeployToggle ? (
               isContractDeployment ? (
@@ -181,13 +193,14 @@ export function CalldataSection({
               },
             ]}
             onSelect={(mode) =>
-              setIsContractDeployment(mode === "deployment")
+              setIsContractDeployment?.(mode === "deployment")
             }
           />
         )}
         <Collapse in={isHexDataExpanded} animateOpacity>
           <Box mt={2}>
             <Textarea
+              aria-label="Transaction data"
               placeholder="0x..."
               value={hexData}
               onChange={(event) => setHexData(event.target.value)}
@@ -215,26 +228,27 @@ export function CalldataSection({
               }}
             />
             <Text fontSize="2xs" color="text.tertiary" fontWeight="600" mt={1}>
-              Bytes appended as tx calldata. Leave blank for a plain transfer.
+              {helperText}
             </Text>
             {!isHexDataValid && (
               <Text fontSize="xs" color="chart.negative" fontWeight="700" mt={1}>
-                Must be a 0x-prefixed hex string with an even number of hex
-                chars.
+                {errorText}
               </Text>
             )}
           </Box>
         </Collapse>
       </Box>
-      {canOpenDecoder && resolvedAddress && (
-        <NativeCalldataDecodeModal
-          isOpen={decodeModal.isOpen}
-          onClose={decodeModal.onClose}
-          calldata={trimmedHexData}
-          from={fromAddress}
-          to={resolvedAddress}
-          chainId={chainId}
-        />
+      {decodeModal.isOpen && canOpenDecoder && resolvedAddress && fromAddress && chainId !== undefined && (
+        <Suspense fallback={null}>
+          <NativeCalldataDecodeModal
+            isOpen={decodeModal.isOpen}
+            onClose={decodeModal.onClose}
+            calldata={trimmedHexData}
+            from={fromAddress}
+            to={resolvedAddress}
+            chainId={chainId}
+          />
+        </Suspense>
       )}
     </>
   );

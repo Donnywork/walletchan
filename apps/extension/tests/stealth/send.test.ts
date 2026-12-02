@@ -28,9 +28,13 @@ import type { StealthClient } from "../../src/chrome/stealth/rpc";
 import {
   assertSend,
   prepareSend,
+  paymentCalls,
+  publicSend,
+  reviseSend,
   withdrawalTopUp,
   type PreparedSend,
 } from "../../src/chrome/stealth/send";
+import { offlinePaymentRequest } from "../../src/chrome/stealth/offlinePayment";
 import { readSendFunds } from "../../src/chrome/stealth/sendFunds";
 import { estimateFeeTiers } from "../../src/chrome/gas/feeEstimator";
 import { runSend } from "../../src/chrome/stealth/sendExecution";
@@ -480,4 +484,70 @@ test("private amount controls reserve the transfer and announcement gas and keep
   assert.deepEqual(await readSendFunds(f.client, signer.address, "eth"), { balance: "0", fees: "0" });
   f.api.getChainId = async () => 1;
   await assert.rejects(readSendFunds(f.client, signer.address, token), /Sepolia/);
+});
+
+test("private ETH data survives MAX, review, re-quote and both signing paths", async () => {
+  const f = fixture();
+  const estimates: Hex[] = [];
+  const client = {
+    ...f.api,
+    getCode: async ({ address }: { address: Address }) =>
+      address === ANNOUNCER || address === REGISTRY ? f.api.getCode({ address }) : "0x",
+    estimateGas: async ({ data }: { data: Hex }) => { estimates.push(data); return 30_000n; },
+  } as unknown as StealthClient;
+  const input = { asset: "eth" as const, amount: "75", atomic: false, recipient: meta, transferData: "0xcafe" as Hex };
+  await readSendFunds(client, signer.address, "eth", input.transferData);
+  assert.equal(estimates[0], input.transferData);
+  const draft = await prepareSend(client, "acc", signer.address, input);
+  const revised = await reviseSend(client, draft, false, { gasTier: "fast" });
+  assert.equal(publicSend(revised).transferData, input.transferData);
+  assert.deepEqual(paymentCalls(revised), paymentCalls(draft));
+  const [fund, notice] = paymentCalls(revised);
+  assert.equal(fund.data, input.transferData);
+  assert.equal(notice.to, ANNOUNCER);
+  const request = offlinePaymentRequest(revised, {
+    type: "eip1559", chainId: 11155111, nonce: 0, to: fund.to, data: fund.data,
+    value: fund.value, gas: BigInt(revised.steps[0].gas), maxFeePerGas: BigInt(revised.maxFeePerGas),
+    maxPriorityFeePerGas: BigInt(revised.maxPriorityFeePerGas),
+  }, 0, "session", "network");
+  const { params } = JSON.parse(request.envelope);
+  assert.equal(params.recipientPublicKey, revised.recipientPublicKey);
+  assert.equal(parseTransaction(params.tx).data, input.transferData);
+  assert.equal(parseTransaction(params.payment[1]).data, notice.data.toLowerCase());
+  const signed: (Hex | undefined)[] = [];
+  await runSend(client, revised, { ...f.effects, sign: async tx => {
+    signed.push(tx.data);
+    return signer.signTransaction(tx);
+  } });
+  assert.deepEqual(signed, [fund.data, notice.data]);
+  assert.throws(() => assertSend({ ...draft, transferData: "  0xcafe " as Hex }), /Invalid saved/);
+  assert.throws(() => assertSend({ ...draft, recipientPublicKey: undefined }), /public key/);
+  await assert.rejects(prepareSend(client, "acc", signer.address, { ...input, asset: token }), /ETH payment/);
+  await assert.rejects(prepareSend(client, "acc", signer.address, { ...input, transferData: "0x1" }), /Invalid ETH/);
+  await assert.rejects(prepareSend(f.client, "acc", signer.address, input), /executable code/);
+});
+
+test("plain ETH uses 21000 gas only after an empty-code check and successful bounded simulation", async () => {
+  const f = fixture();
+  const input = { asset: "eth" as const, amount: "75000000000000000", atomic: false, recipient: meta };
+  const simulated: bigint[] = [];
+  let rejectSimulation = false;
+  const client = {
+    ...f.api,
+    getCode: async ({ address }: { address: Address }) =>
+      address === ANNOUNCER || address === REGISTRY ? f.api.getCode({ address }) : undefined,
+    call: async ({ gas, value }: { gas: bigint; value: bigint }) => {
+      assert.equal(value, BigInt(input.amount));
+      simulated.push(gas);
+      if (rejectSimulation) throw Error("simulation failed");
+      return {};
+    },
+    estimateGas: async ({ to }: { to: Address }) => to === ANNOUNCER ? 36_098n : 207_391n,
+  } as unknown as StealthClient;
+  const draft = await prepareSend(client, "acc", signer.address, input);
+  assert.deepEqual(draft.steps.map(s => s.gas), ["21000", "43318"]);
+  rejectSimulation = true;
+  const fallback = await reviseSend(client, draft, false);
+  assert.equal(fallback.steps[0].gas, "248870");
+  assert.deepEqual(simulated, [21_000n, 21_000n]);
 });

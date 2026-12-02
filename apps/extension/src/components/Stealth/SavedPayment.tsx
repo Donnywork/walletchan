@@ -40,6 +40,8 @@ export function SavedPayment({
     onExit,
   );
   const review = item.status === "review";
+  const canRefreshPlainGas = offline && review && !submitting && item.asset === "eth" &&
+    !item.transferData && !item.atomic && BigInt(item.steps[0]?.gas ?? "0") > 100_000n;
   const confirmed = item.status === "confirmed";
   const revise = (atomic: boolean, fees?: ReviewFees) =>
     void wallet.run(async () => {
@@ -119,12 +121,16 @@ export function SavedPayment({
         )
       }
       progress={
-        request && next && request.index === item.steps.indexOf(next) ? (
+        canRefreshPlainGas && !request ? (
+          <Button variant="outline" isDisabled={busy} onClick={() => revise(false)}>
+            Refresh gas estimate
+          </Button>
+        ) : request && next && request.index === item.steps.indexOf(next) ? (
           <EnvelopeExchange
             key={request.envelope}
             envelope={request.envelope}
             busy={busy}
-            instruction={`Step ${request.index + 1} of ${item.steps.length} · ${paymentStepLabel(next.label)}. In LocalVault, choose Sign, review the payment, and paste the signed response here.`}
+            instruction={`Step ${request.index + 1} of ${item.steps.length} · ${paymentStepLabel(next.label)}. In LocalVault 0.0.4-sa1 or later, choose Sign, review the payment, and paste the signed response here.`}
             submitLabel="Submit signed transaction"
             submit={(response) => void submit(response)}
           />

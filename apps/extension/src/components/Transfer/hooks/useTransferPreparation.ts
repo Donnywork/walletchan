@@ -1,3 +1,4 @@
+import { parseTransactionData } from "@/lib/transactionData";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PortfolioToken } from "@/chrome/portfolio/api";
 import {
@@ -31,12 +32,9 @@ export function useTransferPreparation({
 
   const isNativeToken = token?.contractAddress === "native";
   const trimmedHexData = hexData.trim();
-  const hexDataIsEmpty =
-    trimmedHexData === "" || trimmedHexData === "0x" || trimmedHexData === "0X";
-  const isHexDataValid =
-    !isNativeToken ||
-    hexDataIsEmpty ||
-    /^0x([0-9a-fA-F]{2})+$/.test(trimmedHexData);
+  const parsedData = parseTransactionData(trimmedHexData);
+  const hexDataIsEmpty = parsedData === "0x";
+  const isHexDataValid = !isNativeToken || parsedData !== null;
   const hasNativeCalldata =
     Boolean(isNativeToken) && !hexDataIsEmpty && isHexDataValid;
 

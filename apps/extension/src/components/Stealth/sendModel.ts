@@ -30,6 +30,7 @@ export interface SendPreview {
   accountId: string;
   asset: Asset;
   amount: string;
+  transferData?: string;
   topUpWei: string;
   atomic: boolean;
   stealthAddress: string;

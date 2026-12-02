@@ -17,6 +17,7 @@ import { WITHDRAW_GAS } from "./gasPolicy";
 import { lookupRecipient } from "./registry";
 import type { StealthClient } from "./rpc";
 import { buildStealthPayment } from "./sdk";
+import { checkRecipientCode, paymentData, verifyRecipientKey } from "./transferData";
 import { assertTokenTransferSimulation } from "./tokenPreflight";
 
 type Asset = "eth" | Address;
@@ -24,6 +25,7 @@ export interface SendInput {
   recipient: string;
   asset: Asset;
   amount: string;
+  transferData?: Hex;
   atomic: boolean;
   fees?: {
     gasTier: "slow" | "normal" | "fast" | "custom";
@@ -46,7 +48,9 @@ export interface PreparedSend {
   account: Address;
   asset: Asset;
   amount: string;
+  transferData?: Hex;
   atomic: boolean;
+  recipientPublicKey?: Hex;
   delegate?: Address;
   stealthAddress: Address;
   ephemeralPublicKey: Hex;
@@ -109,6 +113,7 @@ type Payment = Pick<
   PreparedSend,
   | "asset"
   | "amount"
+  | "transferData"
   | "stealthAddress"
   | "topUpWei"
   | "ephemeralPublicKey"
@@ -122,7 +127,7 @@ export function paymentCalls(payment: Payment) {
     {
       label: asset === "eth" ? "Send ETH" : "Fund withdrawal gas",
       to: stealthAddress,
-      data: "0x",
+      data: payment.transferData ?? "0x",
       value: BigInt(asset === "eth" ? amount : topUpWei),
     },
   ];
@@ -173,7 +178,21 @@ export async function estimatePaymentGas(
   client: StealthClient, account: Address, call: ReturnType<typeof paymentCalls>[number],
   fees?: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint },
 ) {
-  const estimate = await client.estimateGas({ account, to: getAddress(call.to), data: call.data, value: call.value, ...fees });
+  const tx = { account, to: getAddress(call.to), data: call.data, value: call.value, ...fees };
+  if (call.label === "Send ETH" && tx.data === "0x") {
+    const code = await client.getCode({ address: tx.to, blockTag: "pending" });
+    if (!code || code === "0x") {
+      // Some providers return a large padded estimate. Confirm the exact gas
+      // allowance against pending state before offering it on this network.
+      try {
+        await client.call({ ...tx, gas: 21_000n, blockTag: "pending" });
+        return 21_000n;
+      } catch {
+        // Use the provider's estimate if the fixed allowance cannot be verified.
+      }
+    }
+  }
+  const estimate = await client.estimateGas(tx);
   return (estimate * 120n + 99n) / 100n;
 }
 
@@ -194,6 +213,10 @@ export function assertSend(s: PreparedSend): void {
     (s.asset !== "eth" && (!isAddress(s.asset) || s.asset === zeroAddress))
   )
     throw Error("Invalid saved stealth send");
+  const data = paymentData(s.asset, s.transferData);
+  if (data !== s.transferData) throw Error("Invalid saved ETH transaction data");
+  if (data) verifyRecipientKey(s.stealthAddress, s.recipientPublicKey);
+  else if (s.recipientPublicKey) throw Error("Unexpected recipient public key");
   const amount = uint(s.amount),
     topUp = uint(s.topUpWei, true),
     cap = uint(s.maxFeePerGas),
@@ -265,6 +288,7 @@ export async function prepareSend(
   withdrawGas = WITHDRAW_GAS,
 ): Promise<PreparedSend> {
   const amount = uint(input.amount);
+  const transferData = paymentData(input.asset, input.transferData);
   if (
     typeof input.recipient !== "string" ||
     typeof input.atomic !== "boolean" ||
@@ -274,10 +298,10 @@ export async function prepareSend(
   await assertStealthDeployments(client);
   const meta = await lookupRecipient(client, input.recipient.trim());
   const asset = input.asset === "eth" ? "eth" : getAddress(input.asset);
-  const payment = buildStealthPayment(meta, asset === "eth" ? null : asset, amount);
+  const payment = buildStealthPayment(meta, asset === "eth" ? null : asset, amount, !!transferData);
   return quoteSend(
     client,
-    { accountId, account, asset, amount: amount.toString(), ...payment },
+    { accountId, account, asset, amount: amount.toString(), transferData, ...payment },
     input.atomic,
     input.fees,
     withdrawGas,
@@ -286,7 +310,7 @@ export async function prepareSend(
 
 type PaymentIdentity = Pick<
   PreparedSend,
-  "accountId" | "account" | "asset" | "amount" | "stealthAddress" | "ephemeralPublicKey" | "metadata"
+  "accountId" | "account" | "asset" | "amount" | "transferData" | "recipientPublicKey" | "stealthAddress" | "ephemeralPublicKey" | "metadata"
 >;
 
 export async function reviseSend(
@@ -319,6 +343,7 @@ async function quoteSend(
 ) {
   const { accountId, account, asset, stealthAddress, ephemeralPublicKey, metadata } = payment;
   const amount = BigInt(payment.amount);
+  if (payment.transferData) await checkRecipientCode(client, stealthAddress);
   if (atomic && asset !== "eth" && asset.toLowerCase() !== PINNED_TOKEN.address.toLowerCase()) {
     throw Error(
       "Atomic batches require a token that reverts on failure. Choose ordered send for an unknown token",
@@ -363,6 +388,7 @@ async function quoteSend(
     account,
     asset,
     amount: amount.toString(),
+    ...(payment.transferData && { transferData: payment.transferData, recipientPublicKey: payment.recipientPublicKey }),
     atomic,
     delegate,
     stealthAddress,
@@ -403,6 +429,7 @@ export function publicSend(s: PreparedSend) {
     accountId,
     asset,
     amount,
+    transferData,
     atomic,
     stealthAddress,
     topUpWei,
@@ -418,6 +445,7 @@ export function publicSend(s: PreparedSend) {
     accountId,
     asset,
     amount,
+    transferData,
     atomic,
     stealthAddress,
     topUpWei,

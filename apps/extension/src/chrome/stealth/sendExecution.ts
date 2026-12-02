@@ -14,6 +14,7 @@ import {
 import { releaseUnpublishedNonce, reserveNextObservedNonce } from "../forceInclusion/nonceManager";
 import { ANNOUNCER, announcerAbi, assertStealthDeployments } from "./deployment";
 import type { StealthClient } from "./rpc";
+import { checkRecipientCode } from "./transferData";
 import { activeBatchDelegate, assertSend, coversPayment, paymentCalls, type PreparedSend } from "./send";
 
 type Signer =
@@ -108,6 +109,8 @@ export async function runSend(client: StealthClient, draft: PreparedSend, effect
           });
       }
       if (!seen) {
+        if (i === 0 && (send.transferData || (call.label === "Send ETH" && step.gas === "21000")))
+          await checkRecipientCode(client, send.stealthAddress);
         if (send.atomic && (await activeBatchDelegate(client, send.account)) !== send.delegate)
           throw Error("EIP-7702 delegation changed. Review the atomic send again");
         const pending = await client.getTransactionCount({

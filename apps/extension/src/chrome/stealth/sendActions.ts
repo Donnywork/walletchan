@@ -3,6 +3,8 @@ import { privateKeyToAccount } from "viem/accounts";
 import { WALLET_SECRET_OPERATION_LOCK_KEY, withStorageLock } from "../storage/lock";
 import { resolveLocalSwapPrivateKey } from "../transactions/swaps/accountPolicy";
 import { prepareSend, publicSend, reviseSend, type PreparedSend, type SendInput } from "./send";
+import { paymentData } from "./transferData";
+import { LOCAL_VAULT_PAYMENT_DATA_BYTES } from "../../lib/transactionData";
 import { assertNonceAvailable } from "../localVault/nonceReservation";
 import { matchedDappAddress } from "./dappAddress";
 import { offlinePaymentRequest, verifyPaymentReply } from "./offlinePayment";
@@ -15,8 +17,11 @@ export async function sendAction(session: StealthSession, m: Record<string, unkn
   const offline = account.type === "localVault";
   if (!offline && account.type !== "privateKey" && account.type !== "seedPhrase")
     throw Error("Choose a LocalVault, private-key or seed account for a stealth send");
+  const data = (m.action === "prepareSend" || m.action === "sendFunds") ? paymentData(m.asset, m.transferData) : undefined;
+  if (offline && data && (data.length - 2) / 2 > LOCAL_VAULT_PAYMENT_DATA_BYTES)
+    throw Error(`LocalVault payment data must fit within ${LOCAL_VAULT_PAYMENT_DATA_BYTES} bytes.`);
   if (m.action === "sendFunds")
-    return (await import("./sendFunds")).readSendFunds(session.client(), address, m.asset);
+    return (await import("./sendFunds")).readSendFunds(session.client(), address, m.asset, data);
   if (offline && m.atomic === true) throw Error("LocalVault signs each payment step separately");
   const id = m.id;
   return withStorageLock("stealth-send:" + address.toLowerCase(), async () => {
@@ -34,6 +39,7 @@ export async function sendAction(session: StealthSession, m: Record<string, unkn
         recipient: m.recipient,
         asset: m.asset as "eth" | Address,
         amount: m.amount,
+        transferData: data,
         atomic: m.atomic,
         fees: m.fees as SendInput["fees"],
       };

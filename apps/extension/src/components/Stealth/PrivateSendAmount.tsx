@@ -1,6 +1,6 @@
 import { Button, Text, VStack } from "@chakra-ui/react";
 import { useEffect, useRef, useState } from "react";
-import { formatUnits } from "viem";
+import { formatUnits, type Hex } from "viem";
 import type { SendFunds } from "@/chrome/stealth/sendFunds";
 import { SendAmountControl } from "@/components/Transfer/AmountSection";
 import { balanceAfterFeeReserve } from "@/components/Transfer/model/nativeMaxAmount";
@@ -12,11 +12,12 @@ interface Props {
   asset: Asset;
   amount: string;
   units?: string;
+  transferData?: Hex | null;
   updateAmount(value: string): void;
   call: Wallet["call"];
 }
 
-export function PrivateSendAmount({ asset, amount, units, updateAmount, call }: Props) {
+export function PrivateSendAmount({ asset, amount, units, transferData = "0x", updateAmount, call }: Props) {
   const [funds, setFunds] = useState<SendFunds>();
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
@@ -28,12 +29,14 @@ export function PrivateSendAmount({ asset, amount, units, updateAmount, call }: 
     setFunds(undefined);
     setChosenPercent(null);
     setError("");
-    call<SendFunds>("sendFunds", { asset }).then(
+    if (transferData === null) return;
+    const load = () => call<SendFunds>("sendFunds", { asset, transferData }).then(
       (result) => { if (active) setFunds(result); },
       () => { if (active) setError("Couldn’t load the Sepolia balance."); },
     );
-    return () => { active = false; };
-  }, [call, asset, attempt]);
+    const timer = setTimeout(load, transferData === "0x" ? 0 : 350);
+    return () => { active = false; clearTimeout(timer); };
+  }, [call, asset, attempt, transferData]);
 
   const balance = funds && BigInt(funds.balance);
   const maximum = funds && funds.fees !== null

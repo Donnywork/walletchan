@@ -44,7 +44,7 @@ export function offlinePaymentRequest(
   const binding = [session, network, draft.id, draft.accountId, index, payment, stealth];
   const id = keccak256(stringToHex(JSON.stringify(binding))).slice(2);
   const envelope = buildSignTransactionRequest({
-    id, chainId: 11155111, from: draft.account, unsignedTx, payment, stealth,
+    id, chainId: 11155111, from: draft.account, unsignedTx, payment, stealth, recipientPublicKey: draft.recipientPublicKey,
   });
   return { id, envelope, unsignedTx };
 }

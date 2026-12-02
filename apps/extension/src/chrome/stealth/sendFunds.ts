@@ -1,6 +1,6 @@
 import { Point } from "@noble/secp256k1";
 import { buildMetadataForETH } from "@scopelift/stealth-address-sdk/dist/utils/helpers/buildMetadata.js";
-import { bytesToHex, erc20Abi, getAddress, isAddress, maxUint256, zeroAddress, type Address } from "viem";
+import { bytesToHex, erc20Abi, getAddress, isAddress, maxUint256, zeroAddress, type Address, type Hex } from "viem";
 import { estimateFeeTiers } from "../gas/feeEstimator";
 import type { StealthClient } from "./rpc";
 import { estimatePaymentGas, paymentCalls } from "./send";
@@ -11,7 +11,7 @@ export interface SendFunds {
   fees: string | null;
 }
 
-export async function readSendFunds(client: StealthClient, account: Address, asset: unknown): Promise<SendFunds> {
+export async function readSendFunds(client: StealthClient, account: Address, asset: unknown, transferData?: Hex): Promise<SendFunds> {
   if (asset !== "eth" && (typeof asset !== "string" || !isAddress(asset) || asset === zeroAddress))
     throw Error("Invalid payment asset");
   if (await client.getChainId() !== 11155111) throw Error("Stealth payments require Ethereum Sepolia");
@@ -27,7 +27,7 @@ export async function readSendFunds(client: StealthClient, account: Address, ass
     // Price a nonzero transfer to a fresh address and a full-size announcement.
     // These are estimates only. MAX works before the recipient has been entered.
     const calls = paymentCalls({
-      account, asset, amount: "1", topUpWei: "0", atomic: false,
+      account, asset, transferData, amount: "1", topUpWei: "0", atomic: false,
       stealthAddress: getAddress(bytesToHex(crypto.getRandomValues(new Uint8Array(20)))),
       ephemeralPublicKey: `0x${Point.BASE.toHex(true)}`,
       metadata: buildMetadataForETH({ viewTag: "0xff", amount: maxUint256 }),

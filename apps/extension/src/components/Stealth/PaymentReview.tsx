@@ -15,7 +15,7 @@ import {
   OutcomeCard,
   type ConfirmationScreenProps,
 } from "@/components/ui";
-import { Explorer, RegistryLink } from "./Explorer";
+import { Explorer } from "./Explorer";
 import { CopyValue } from "./CopyValue";
 import { assetLabel, displayAmount } from "./model";
 import { paymentStepLabel, type SendPreview } from "./sendModel";
@@ -146,7 +146,6 @@ export function PaymentReview({
               <Text fontSize="xs" fontWeight="600">
                 One-time address
               </Text>
-              <RegistryLink />
               <CopyValue value={item.stealthAddress} label="one-time address" />
               {token && (
                 <>
@@ -189,6 +188,12 @@ export function PaymentReview({
                     : "WalletChan sends the ETH") +
                   " first, then posts the notice your recipient’s vault scans to find the payment. If the notice fails, you can retry it without sending the funds again."}
             </Text>
+          )}
+          {item.transferData && (
+            <VStack align="stretch" spacing={1}>
+              <Text fontSize="sm" fontWeight="600">ETH transaction data</Text>
+              <CopyValue label="ETH transaction data" value={item.transferData} />
+            </VStack>
           )}
           <PaymentSteps item={item} />
           {progress}

@@ -17,6 +17,8 @@ import type { Account } from "@/chrome/types";
 import { FromAccountDisplay } from "@/components/FromAccountDisplay";
 import { QueueNavigation } from "@/components/RequestConfirmation/QueueNavigation";
 import { useStripTokens } from "@/theme";
+import { CalldataSection } from "@/components/Transfer/CalldataSection";
+import { LOCAL_VAULT_PAYMENT_DATA_BYTES, parseTransactionData } from "@/lib/transactionData";
 import { SendRecipientInput } from "@/components/Transfer/SendFields";
 import { SendForm } from "@/components/Transfer/SendForm";
 import { InlineDisclosure, StickyActionBar } from "@/components/ui";
@@ -34,6 +36,7 @@ interface SendProps {
   initialToken: PortfolioToken | null;
   initialRecipient: string;
   initialAmount: string;
+  initialData?: string;
   onBack(): void;
   onExit(): void;
 }
@@ -48,6 +51,7 @@ export function PrivateSendScreen({
   initialToken,
   initialRecipient,
   initialAmount,
+  initialData = "",
   onBack,
   onExit,
   wallet,
@@ -70,6 +74,12 @@ export function PrivateSendScreen({
       ? initialAmount
       : "",
   );
+  const [hexData, setHexData] = useState(initialData);
+  const [isHexDataExpanded, setIsHexDataExpanded] = useState(Boolean(initialData.trim()));
+  const parsed = asset === "eth" ? parseTransactionData(hexData) : "0x";
+  const tooLarge = account.type === "localVault" && !!parsed &&
+    (parsed.length - 2) / 2 > LOCAL_VAULT_PAYMENT_DATA_BYTES;
+  const transferData = tooLarge ? null : parsed;
   const state = wallet.state;
   const configure = network || !state?.enabled;
   const saved = state?.pendingSends ?? [];
@@ -113,11 +123,12 @@ export function PrivateSendScreen({
   }
   const prepare = () =>
     wallet.run(async () => {
-      if (!result?.metaAddress || !units) return;
+      if (!result?.metaAddress || !units || !transferData) return;
       const draft = await wallet.call<SendPreview>("prepareSend", {
         recipient: result.metaAddress,
         asset,
         amount: units,
+        ...(transferData !== "0x" && { transferData }),
         atomic: false,
       });
       setEditableId(draft.id);
@@ -173,7 +184,7 @@ export function PrivateSendScreen({
               <Button
                 variant="brand"
                 isLoading={wallet.busy}
-                isDisabled={wallet.busy || !result?.metaAddress || !units}
+                isDisabled={wallet.busy || !result?.metaAddress || !units || !transferData}
                 onClick={() => void prepare()}
               >
                 Review private payment
@@ -248,7 +259,8 @@ export function PrivateSendScreen({
           </FormControl>
           <Box>
             <PrivateSendAmount
-              key={JSON.stringify([account.id, asset, state.rpcUrl])}
+              key={JSON.stringify([account.id, asset, state.rpcUrl, transferData])}
+              transferData={transferData}
               asset={asset}
               amount={amount}
               units={units}
@@ -262,6 +274,17 @@ export function PrivateSendScreen({
             )}
             {assetLabel(asset) === "raw units" && <CopyValue value={asset} label="token contract" />}
           </Box>
+          {asset === "eth" && (
+            <CalldataSection
+              preparation={{
+                hexData, setHexData, isHexDataExpanded, setIsHexDataExpanded,
+                trimmedHexData: hexData.trim(), hexDataIsEmpty: parsed === "0x",
+                isHexDataValid: transferData !== null,
+              }}
+              helperText="These bytes will be public on the ETH transfer to the one-time address."
+              errorText={tooLarge ? `LocalVault payment data must fit within ${LOCAL_VAULT_PAYMENT_DATA_BYTES} bytes.` : undefined}
+            />
+          )}
         </>
       )}
       {state?.enabled && !configure && (
