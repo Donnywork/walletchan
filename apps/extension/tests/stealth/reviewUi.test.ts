@@ -140,6 +140,8 @@ test("private Send keeps fee and delivery controls out of the empty and incomple
         onExit() {},
       }),
     );
+    assert(html.includes('aria-label="Percentage of balance to send"'));
+    assert(html.includes(">MAX</button>"));
     if (initialAmount) assert(html.includes(`value="${initialAmount}"`));
     assert(html.includes("Stealth recipient") && html.includes("Review private payment"));
     assert(!/Gas fee|Network fee|Slow|Send atomically|Send in one transaction/u.test(html));

@@ -80,6 +80,8 @@ export async function handleStealthWallet(message: Record<string, unknown>) {
     case "rescan":
     case "refresh":
       return scanAction(session, message).catch(describeReadFailure);
+    case "sendFunds":
+      return sendAction(session, message).catch(describeReadFailure);
     case "prepareSend":
     case "reviseSend":
     case "confirmSend":

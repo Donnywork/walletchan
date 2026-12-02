@@ -49,8 +49,11 @@ export function calculateNativeMaxAmount(
   const baseReserve = tierCost > estimatedCost ? tierCost : estimatedCost;
   if (baseReserve === 0n) return null;
 
+  return formatUnits(balanceAfterFeeReserve(balanceUnits, baseReserve), decimals);
+}
+
+export function balanceAfterFeeReserve(balanceUnits: bigint, baseReserve: bigint): bigint {
   const reserve =
     (baseReserve * (100n + NATIVE_MAX_RESERVE_BUFFER_PERCENT) + 99n) / 100n;
-  const spendable = balanceUnits > reserve ? balanceUnits - reserve : 0n;
-  return formatUnits(spendable, decimals);
+  return balanceUnits > reserve ? balanceUnits - reserve : 0n;
 }

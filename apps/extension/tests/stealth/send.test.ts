@@ -31,6 +31,8 @@ import {
   withdrawalTopUp,
   type PreparedSend,
 } from "../../src/chrome/stealth/send";
+import { readSendFunds } from "../../src/chrome/stealth/sendFunds";
+import { estimateFeeTiers } from "../../src/chrome/gas/feeEstimator";
 import { runSend } from "../../src/chrome/stealth/sendExecution";
 import { sendAction } from "../../src/chrome/stealth/sendActions";
 import type { StealthSession } from "../../src/chrome/stealth/session";
@@ -449,4 +451,33 @@ test("LocalVault reviews each ordered step offline and resumes after a reverted 
   preview=await advance(await sign(preview.offlineRequest!.envelope));
   assert.equal(preview.status,"confirmed");
   assert.deepEqual(f.payloads.map(p=>p.to.toLowerCase()),[draft.stealthAddress,token,ANNOUNCER,ANNOUNCER].map(s=>s.toLowerCase()));
+});
+
+test("private amount controls reserve the transfer and announcement gas and keep exact token balances", async () => {
+  const f = fixture();
+  const calls: Address[] = [];
+  const client = {
+    ...f.api,
+    estimateGas: async ({ to }: { to: Address }) => {
+      calls.push(to);
+      return to === ANNOUNCER ? 43_000n : 210_000n;
+    },
+  } as unknown as StealthClient;
+  const cap = (await estimateFeeTiers(client, 11155111))!.tiers.fast.maxFeePerGas;
+  const funds = await readSendFunds(client, signer.address, "eth");
+  assert.equal(funds.balance, (10n ** 20n).toString());
+  assert.equal(BigInt(funds.fees!), (43_000n + 210_000n) * 120n / 100n * cap);
+  assert.equal(calls.length, 2);
+  assert.ok(calls.includes(ANNOUNCER));
+  assert.deepEqual(f.payloads, []);
+  f.api.readContract = async () => (2n ** 150n) + 1n;
+  assert.deepEqual(await readSendFunds(f.client, signer.address, token), {
+    balance: ((2n ** 150n) + 1n).toString(), fees: "0",
+  });
+  f.api.estimateGas = async () => { throw Error("estimate unavailable"); };
+  assert.deepEqual(await readSendFunds(f.client, signer.address, "eth"), { balance: funds.balance, fees: null });
+  f.api.getBalance = async () => 0n;
+  assert.deepEqual(await readSendFunds(f.client, signer.address, "eth"), { balance: "0", fees: "0" });
+  f.api.getChainId = async () => 1;
+  await assert.rejects(readSendFunds(f.client, signer.address, token), /Sepolia/);
 });

@@ -15,6 +15,8 @@ export async function sendAction(session: StealthSession, m: Record<string, unkn
   const offline = account.type === "localVault";
   if (!offline && account.type !== "privateKey" && account.type !== "seedPhrase")
     throw Error("Choose a LocalVault, private-key or seed account for a stealth send");
+  if (m.action === "sendFunds")
+    return (await import("./sendFunds")).readSendFunds(session.client(), address, m.asset);
   if (offline && m.atomic === true) throw Error("LocalVault signs each payment step separately");
   const id = m.id;
   return withStorageLock("stealth-send:" + address.toLowerCase(), async () => {

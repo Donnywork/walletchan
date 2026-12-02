@@ -25,21 +25,7 @@ interface AmountSectionProps {
 }
 
 export function AmountSection({ token, preparation }: AmountSectionProps) {
-  const {
-    amount,
-    updateAmount,
-    isUsdMode,
-    sliderValue,
-    handleSliderChange,
-    handleSliderChangeStart,
-    handleSliderChangeEnd,
-    setMaxAmount,
-    isMaxAmountReady,
-    toggleAmountMode,
-    hasPrice,
-    balanceNum,
-    isAmountValid,
-  } = preparation;
+  const { amount, isUsdMode, hasPrice } = preparation;
   const parsedAmount = parseFloat(amount);
   const convertedAmount =
     token && amount && parsedAmount > 0 && hasPrice
@@ -47,10 +33,45 @@ export function AmountSection({ token, preparation }: AmountSectionProps) {
         ? `${formatTokenAmount(parsedAmount / token.priceUsd)} ${token.symbol.toUpperCase()}`
         : formatUsd(parsedAmount * token.priceUsd)
       : null;
-  const canToggleMode = Boolean(token && hasPrice);
-  const modeSwitchLabel =
-    convertedAmount ??
-    (isUsdMode ? token?.symbol.toUpperCase() ?? "TOKEN" : "USD");
+  return (
+    <SendAmountControl
+      amount={amount}
+      updateAmount={preparation.updateAmount}
+      setMaxAmount={preparation.setMaxAmount}
+      isMaxAmountReady={preparation.isMaxAmountReady}
+      showSlider={preparation.balanceNum > 0}
+      sliderValue={preparation.sliderValue}
+      handleSliderChange={preparation.handleSliderChange}
+      handleSliderChangeStart={preparation.handleSliderChangeStart}
+      handleSliderChangeEnd={preparation.handleSliderChangeEnd}
+      insufficientBalance={Boolean(amount && parsedAmount > 0 && !preparation.isAmountValid())}
+      conversion={token && hasPrice ? {
+        isUsdMode, symbol: token.symbol, value: convertedAmount, toggleAmountMode: preparation.toggleAmountMode,
+      } : undefined}
+    />
+  );
+}
+
+type AmountControlProps = Pick<TransferPreparation,
+  "amount" | "updateAmount" | "setMaxAmount" | "isMaxAmountReady" | "sliderValue" |
+  "handleSliderChange" | "handleSliderChangeStart" | "handleSliderChangeEnd"
+> & {
+  label?: string;
+  showSlider: boolean;
+  sliderDisabled?: boolean;
+  insufficientBalance?: boolean;
+  maxTitle?: string;
+  conversion?: { isUsdMode: boolean; symbol: string; value: string | null; toggleAmountMode(): void };
+};
+
+export function SendAmountControl({
+  amount, updateAmount, setMaxAmount, isMaxAmountReady, label = "Amount", showSlider,
+  sliderValue, handleSliderChange, handleSliderChangeStart, handleSliderChangeEnd,
+  sliderDisabled, insufficientBalance, maxTitle, conversion,
+}: AmountControlProps) {
+  const canToggleMode = Boolean(conversion);
+  const { isUsdMode = false, toggleAmountMode } = conversion ?? {};
+  const modeSwitchLabel = conversion?.value ?? (isUsdMode ? conversion?.symbol.toUpperCase() : "USD");
   const conversionSuffixWidth = canToggleMode
     ? isUsdMode
       ? "164px"
@@ -73,7 +94,7 @@ export function AmountSection({ token, preparation }: AmountSectionProps) {
         fontWeight="600"
         color="fg.secondary"
       >
-        Amount
+        {label}
       </Text>
       <InputGroup>
         {isUsdMode && (
@@ -105,7 +126,7 @@ export function AmountSection({ token, preparation }: AmountSectionProps) {
               <Button
                 aria-label={
                   isUsdMode
-                    ? `Enter amount in ${token?.symbol.toUpperCase() ?? "token"}`
+                    ? `Enter amount in ${conversion?.symbol.toUpperCase() ?? "token"}`
                     : "Enter amount in USD"
                 }
                 size="xs"
@@ -137,11 +158,11 @@ export function AmountSection({ token, preparation }: AmountSectionProps) {
               px={1.5}
               onClick={setMaxAmount}
               isDisabled={!isMaxAmountReady}
-              title={
+              title={maxTitle ?? (
                 isMaxAmountReady
                   ? "Use the maximum spendable balance"
                   : "Calculating gas reserve"
-              }
+              )}
               _hover={{ bg: "surface.sunken" }}
             >
               MAX
@@ -149,10 +170,11 @@ export function AmountSection({ token, preparation }: AmountSectionProps) {
           </HStack>
         </InputRightElement>
       </InputGroup>
-      {balanceNum > 0 && (
+      {showSlider && (
         <Box px={1} pt={3} pb={6} minW={0}>
           <Slider
             aria-label="Percentage of balance to send"
+            isDisabled={sliderDisabled}
             min={0}
             max={100}
             step={1}
@@ -206,7 +228,7 @@ export function AmountSection({ token, preparation }: AmountSectionProps) {
           </Slider>
         </Box>
       )}
-      {amount && !isAmountValid() && parsedAmount > 0 && (
+      {insufficientBalance && (
         <Text fontSize="xs" color="chart.negative" fontWeight="700" mt={1}>
           Insufficient balance
         </Text>

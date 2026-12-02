@@ -17,12 +17,13 @@ import type { Account } from "@/chrome/types";
 import { FromAccountDisplay } from "@/components/FromAccountDisplay";
 import { QueueNavigation } from "@/components/RequestConfirmation/QueueNavigation";
 import { useStripTokens } from "@/theme";
-import { SendAmountInput, SendRecipientInput } from "@/components/Transfer/SendFields";
+import { SendRecipientInput } from "@/components/Transfer/SendFields";
 import { SendForm } from "@/components/Transfer/SendForm";
 import { InlineDisclosure, StickyActionBar } from "@/components/ui";
 import { CopyValue } from "./CopyValue";
 import { assetLabel, customAsset, rawAmount, type Asset } from "./model";
 import { Network } from "./Network";
+import { PrivateSendAmount } from "./PrivateSendAmount";
 import { SavedPayment } from "./SavedPayment";
 import { SendAsset } from "./SendAsset";
 import { isRegistryRecipient, type SendPreview } from "./sendModel";
@@ -245,16 +246,22 @@ export function PrivateSendScreen({
               </VStack>
             )}
           </FormControl>
-          <FormControl>
-            <FormLabel htmlFor="send-amount">Amount ({assetLabel(asset)})</FormLabel>
-            <SendAmountInput value={amount} onChange={(event) => setAmount(event.target.value)} />
+          <Box>
+            <PrivateSendAmount
+              key={JSON.stringify([account.id, asset, state.rpcUrl])}
+              asset={asset}
+              amount={amount}
+              units={units}
+              updateAmount={setAmount}
+              call={call}
+            />
             {amountError && (
               <Text role="alert" fontSize="xs" color="status.error.emphasis">
                 {amountError}
               </Text>
             )}
             {assetLabel(asset) === "raw units" && <CopyValue value={asset} label="token contract" />}
-          </FormControl>
+          </Box>
         </>
       )}
       {state?.enabled && !configure && (

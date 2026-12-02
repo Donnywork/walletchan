@@ -168,6 +168,15 @@ export function paymentCalls(payment: Payment) {
   ];
 }
 
+/** Review and the native MAX estimate use identical per-step gas headroom. */
+export async function estimatePaymentGas(
+  client: StealthClient, account: Address, call: ReturnType<typeof paymentCalls>[number],
+  fees?: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint },
+) {
+  const estimate = await client.estimateGas({ account, to: getAddress(call.to), data: call.data, value: call.value, ...fees });
+  return (estimate * 120n + 99n) / 100n;
+}
+
 export function assertSend(s: PreparedSend): void {
   if (
     !s ||
@@ -370,15 +379,7 @@ async function quoteSend(
   };
   let fees = 0n;
   for (const c of paymentCalls(review)) {
-    const estimated = await client.estimateGas({
-      account,
-      to: getAddress(c.to) as Hex,
-      data: c.data,
-      value: c.value,
-      maxFeePerGas: cap,
-      maxPriorityFeePerGas: tip,
-    });
-    const gas = (estimated * 120n + 99n) / 100n;
+    const gas = await estimatePaymentGas(client, account, c, { maxFeePerGas: cap, maxPriorityFeePerGas: tip });
     review.steps.push({ label: c.label, status: "ready", gas: gas.toString() });
     fees += gas * cap;
   }
